@@ -186,3 +186,64 @@ class GiteaClient:
             "active": True,
         }
         return self._request("POST", f"/repos/{owner}/{repo}/hooks", json=payload)
+
+    def update_user(self, username: str, **fields) -> dict[str, Any]:
+        return self._request("PATCH", f"/admin/users/{username}", json=fields)
+
+    def add_repo_collaborator(
+        self,
+        owner: str,
+        repo: str,
+        username: str,
+        permission: str = "write",
+    ) -> dict[str, Any]:
+        return self._request(
+            "PUT",
+            f"/repos/{owner}/{repo}/collaborators/{username}",
+            json={"permission": permission},
+        )
+
+    def remove_repo_collaborator(
+        self,
+        owner: str,
+        repo: str,
+        username: str,
+    ) -> dict[str, Any]:
+        return self._request(
+            "DELETE",
+            f"/repos/{owner}/{repo}/collaborators/{username}",
+        )
+
+    def create_user_token(
+        self,
+        username: str,
+        password: str,
+        name: str = "oer-hub",
+        scopes: Optional[list[str]] = None,
+    ) -> dict[str, Any]:
+        url = f"{self.api_url}/users/{username}/tokens"
+        payload = {
+            "name": name,
+            "scopes": scopes or ["read:repository", "write:repository"],
+        }
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                response = client.post(
+                    url,
+                    json=payload,
+                    auth=(username, password),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Accept": "application/json",
+                    },
+                )
+        except httpx.RequestError as exc:
+            raise GiteaAPIError(f"Network error connecting to Gitea: {exc}") from exc
+
+        if response.status_code >= 400:
+            raise GiteaAPIError(
+                f"Gitea API error {response.status_code}: {response.text}",
+                status_code=response.status_code,
+                response=response,
+            )
+        return response.json()

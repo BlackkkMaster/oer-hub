@@ -6,10 +6,15 @@ from users.models import Profile, Role
 
 User = get_user_model()
 
+PUBLIC_ROLE_CHOICES = (
+    (Role.STUDENT, Role.STUDENT.label),
+    (Role.TEACHER, Role.TEACHER.label),
+)
+
 
 class SignupForm(UserCreationForm):
     role = forms.ChoiceField(
-        choices=Role.choices,
+        choices=PUBLIC_ROLE_CHOICES,
         label="Роль",
         initial=Role.STUDENT,
     )
@@ -22,6 +27,12 @@ class SignupForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = User
         fields = ("username", "email")
+
+    def clean_role(self):
+        role = self.cleaned_data["role"]
+        if role not in {Role.STUDENT, Role.TEACHER}:
+            raise forms.ValidationError("Недопустимая роль для регистрации.")
+        return role
 
     def save(self, commit=True):
         user = super().save(commit=commit)

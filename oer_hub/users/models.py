@@ -93,6 +93,18 @@ class Profile(models.Model):
     def __str__(self):
         return f"{self.user.username} ({self.get_role_display()})"
 
+    @property
+    def is_student(self):
+        return self.role == Role.STUDENT
+
+    @property
+    def is_teacher(self):
+        return self.role == Role.TEACHER
+
+    @property
+    def is_admin(self):
+        return self.role == Role.ADMIN or self.user.is_superuser
+
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
 def create_user_profile(sender, instance, created, **kwargs):

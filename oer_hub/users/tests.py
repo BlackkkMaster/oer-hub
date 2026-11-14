@@ -4,6 +4,9 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from users.forms import SignupForm
+from users.models import Role
+
 User = get_user_model()
 
 
@@ -37,3 +40,27 @@ class UsersTests(TestCase):
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertTemplateUsed(response, "users/profile.html")
         self.assertContains(response, self.user.username)
+
+    def test_signup_disallows_admin_role(self):
+        form = SignupForm(
+            data={
+                "username": "baduser",
+                "email": "bad@test.com",
+                "role": Role.ADMIN,
+                "department": "IT",
+                "password1": "StrongPass123!",
+                "password2": "StrongPass123!",
+            }
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("role", form.errors)
+
+    def test_profile_role_properties(self):
+        self.assertTrue(self.user.profile.is_student)
+        self.assertFalse(self.user.profile.is_teacher)
+        self.assertFalse(self.user.profile.is_admin)
+
+        self.user.profile.role = Role.TEACHER
+        self.user.profile.save()
+        self.assertTrue(self.user.profile.is_teacher)
+        self.assertFalse(self.user.profile.is_student)
