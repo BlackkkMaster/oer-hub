@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from core.models import NamedModel, TimeStampedModel
 from django.conf import settings
 from django.db import models
@@ -93,6 +95,60 @@ class Course(NamedModel):
     def get_absolute_url(self):
         return reverse("catalog:course_detail", kwargs={"slug": self.slug})
 
+    @property
+    def archive_url(self):
+        if self.git_repository_url:
+            return f"{self.git_repository_url.rstrip('/')}/archive/main.zip"
+        return ""
+
+
+class Release(TimeStampedModel):
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name="releases",
+        verbose_name="курс",
+    )
+    tag_name = models.CharField(
+        verbose_name="тег версии",
+        max_length=100,
+    )
+    title = models.CharField(
+        verbose_name="название релиза",
+        max_length=255,
+    )
+    notes = models.TextField(
+        verbose_name="описание изменений",
+        blank=True,
+    )
+    archive_url = models.URLField(
+        verbose_name="ссылка на архив",
+        blank=True,
+    )
+    is_prerelease = models.BooleanField(
+        verbose_name="пререлиз",
+        default=False,
+    )
+    published_at = models.DateTimeField(
+        verbose_name="дата публикации",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        verbose_name = "релиз"
+        verbose_name_plural = "релизы"
+        ordering = ["-published_at", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["course", "tag_name"],
+                name="unique_course_release_tag",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.course.name} — {self.tag_name}"
+
 
 class Material(TimeStampedModel):
     course = models.ForeignKey(
@@ -100,6 +156,14 @@ class Material(TimeStampedModel):
         on_delete=models.CASCADE,
         related_name="materials",
         verbose_name="курс",
+    )
+    release = models.ForeignKey(
+        Release,
+        on_delete=models.SET_NULL,
+        related_name="materials",
+        verbose_name="релиз",
+        null=True,
+        blank=True,
     )
     title = models.CharField(
         verbose_name="название материала",
@@ -114,6 +178,15 @@ class Material(TimeStampedModel):
         upload_to="materials/%Y/%m/",
         blank=True,
     )
+    file_path = models.CharField(
+        verbose_name="путь в Git-репозитории",
+        max_length=500,
+        blank=True,
+    )
+    file_size = models.PositiveBigIntegerField(
+        verbose_name="размер файла (байт)",
+        default=0,
+    )
     release_version = models.CharField(
         verbose_name="версия релиза",
         max_length=50,
@@ -124,6 +197,34 @@ class Material(TimeStampedModel):
         verbose_name = "материал"
         verbose_name_plural = "материалы"
         ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        if self.file and hasattr(self.file, "size"):
+            try:
+                self.file_size = self.file.size
+            except Exception:
+                pass
+        if self.release and not self.release_version:
+            self.release_version = self.release.tag_name
+        super().save(*args, **kwargs)
+
+    @property
+    def extension(self):
+        source = self.file.name if self.file else self.file_path
+        if not source:
+            return ""
+        return Path(source).suffix.lstrip(".").upper()
+
+    @property
+    def file_size_display(self):
+        size = self.file_size
+        if size <= 0:
+            return "—"
+        if size < 1024:
+            return f"{size} Б"
+        if size < 1024 * 1024:
+            return f"{size / 1024:.1f} КБ"
+        return f"{size / (1024 * 1024):.1f} МБ"
 
     def __str__(self):
         return f"{self.title} ({self.release_version})"

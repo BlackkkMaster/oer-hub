@@ -1,3 +1,4 @@
+import base64
 import os
 from typing import Any, Optional
 
@@ -247,3 +248,74 @@ class GiteaClient:
                 response=response,
             )
         return response.json()
+
+    def list_repo_hooks(self, owner: str, repo: str) -> list[dict[str, Any]]:
+        return self._request("GET", f"/repos/{owner}/{repo}/hooks")
+
+    def list_repo_releases(self, owner: str, repo: str) -> list[dict[str, Any]]:
+        return self._request("GET", f"/repos/{owner}/{repo}/releases")
+
+    def create_release(
+        self,
+        owner: str,
+        repo: str,
+        tag_name: str,
+        name: str,
+        body: str = "",
+        prerelease: bool = False,
+        target_commitish: str = "main",
+    ) -> dict[str, Any]:
+        payload = {
+            "tag_name": tag_name,
+            "name": name,
+            "body": body,
+            "prerelease": prerelease,
+            "target_commitish": target_commitish,
+        }
+        return self._request("POST", f"/repos/{owner}/{repo}/releases", json=payload)
+
+    def get_file_info(
+        self, owner: str, repo: str, path: str, ref: str = "main"
+    ) -> dict[str, Any]:
+        return self._request(
+            "GET",
+            f"/repos/{owner}/{repo}/contents/{path}",
+            params={"ref": ref},
+        )
+
+    def upload_file(
+        self,
+        owner: str,
+        repo: str,
+        path: str,
+        content_bytes: bytes,
+        message: str,
+        branch: str = "main",
+    ) -> dict[str, Any]:
+        encoded = base64.b64encode(content_bytes).decode("ascii")
+        payload = {
+            "content": encoded,
+            "message": message,
+            "branch": branch,
+        }
+        try:
+            existing = self.get_file_info(owner, repo, path, ref=branch)
+            sha = existing.get("sha")
+            if sha:
+                payload["sha"] = sha
+                return self._request(
+                    "PUT",
+                    f"/repos/{owner}/{repo}/contents/{path}",
+                    json=payload,
+                )
+        except GiteaAPIError as exc:
+            if exc.status_code != 404:
+                raise
+        return self._request(
+            "POST", f"/repos/{owner}/{repo}/contents/{path}", json=payload
+        )
+
+    def get_archive_url(
+        self, owner: str, repo: str, ref: str = "main", ext: str = "zip"
+    ) -> str:
+        return f"{self.base_url}/{owner}/{repo}/archive/{ref}.{ext}"

@@ -8,6 +8,7 @@ urlpatterns = [
     path("", include("homepage.urls")),
     path("catalog/", include("catalog.urls")),
     path("users/", include("users.urls")),
+    path("gitea/", include("gitea.urls")),
 ]
 
 if settings.DEBUG:
