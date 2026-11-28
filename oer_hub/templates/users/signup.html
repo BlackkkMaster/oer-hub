@@ -1,11 +1,23 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1>Регистрация в OER Hub</h1>
-<form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit">Зарегистрироваться</button>
-</form>
-<p>Уже зарегистрированы? <a href="{% url 'users:login' %}">Войти</a></p>
+<div class="row justify-content-center">
+    <div class="col-md-7 col-lg-6">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h1 class="h4 mb-0">Регистрация в OER Hub</h1>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    {% include "includes/form.html" %}
+                    <button type="submit" class="btn btn-primary w-100">Зарегистрироваться</button>
+                </form>
+                <div class="text-center mt-3 small">
+                    Уже зарегистрированы? <a href="{% url 'users:login' %}">Войти</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

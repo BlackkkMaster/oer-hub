@@ -1,32 +1,79 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1>Каталог учебных курсов</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <h1 class="h2 mb-0">Каталог учебных курсов</h1>
+    {% if user.is_authenticated and user.profile.is_teacher or user.is_superuser or user.profile.is_admin %}
+        <a href="{% url 'catalog:course_create' %}" class="btn btn-primary btn-sm">Создать курс</a>
+    {% endif %}
+</div>
 
-<div>
-    <strong>Фильтр по семестрам:</strong>
-    <a href="{% url 'catalog:course_list' %}">Все семестры</a>
+<div class="mb-4 d-flex flex-wrap gap-2">
+    <a href="{% url 'catalog:course_list' %}" class="btn btn-sm {% if not selected_semester %}btn-dark{% else %}btn-outline-dark{% endif %}">
+        Все семестры
+    </a>
     {% for sem in semesters %}
-        | <a href="{% url 'catalog:course_list' %}?semester={{ sem.id }}">{{ sem.name }}</a>
+        <a href="{% url 'catalog:course_list' %}?semester={{ sem.id }}" class="btn btn-sm {% if selected_semester == sem.id|stringformat:'s' %}btn-dark{% else %}btn-outline-dark{% endif %}">
+            {{ sem.name }}
+        </a>
     {% endfor %}
 </div>
 
-<hr>
+<div class="row g-3">
+    {% for course in courses %}
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <span class="badge text-bg-primary">{{ course.semester.name }}</span>
+                        <span class="badge text-bg-light border">{{ course.discipline.name }}</span>
+                    </div>
+                    <h2 class="h5 card-title">
+                        <a href="{{ course.get_absolute_url }}" class="text-decoration-none">{{ course.name }}</a>
+                    </h2>
+                    <p class="card-text text-muted small flex-grow-1">
+                        {{ course.description|truncatewords:22|default:"Описание курса пока не добавлено." }}
+                    </p>
+                    <div class="small text-muted mb-2">
+                        Преподаватель: {{ course.teacher.get_full_name|default:course.teacher.username }}
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center small border-top pt-2">
+                        <span>Материалов: {{ course.materials.count }}</span>
+                        <span>Релизов: {{ course.releases.count }}</span>
+                    </div>
+                </div>
+                <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+                    <a href="{{ course.get_absolute_url }}" class="btn btn-outline-primary btn-sm">Открыть</a>
+                    {% if course.git_repository_url %}
+                        <a href="{{ course.git_repository_url }}" target="_blank" class="btn btn-outline-secondary btn-sm">Gitea</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    {% empty %}
+        <div class="col-12">
+            <div class="alert alert-secondary mb-0">Курсов по выбранному фильтру не найдено.</div>
+        </div>
+    {% endfor %}
+</div>
 
-{% if courses %}
-    <ul>
-        {% for course in courses %}
-            <li>
-                <h3><a href="{{ course.get_absolute_url }}">{{ course.name }}</a></h3>
-                <p>Дисциплина: {{ course.discipline.name }} | Семестр: {{ course.semester.name }}</p>
-                <p>Преподаватель: {{ course.teacher.get_full_name|default:course.teacher.username }}</p>
-                {% if course.git_repository_url %}
-                    <p>Git репозиторий: <a href="{{ course.git_repository_url }}" target="_blank">{{ course.git_repository_url }}</a></p>
-                {% endif %}
+{% if is_paginated %}
+    <nav class="mt-4" aria-label="Навигация по страницам">
+        <ul class="pagination justify-content-center">
+            {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if selected_semester %}&semester={{ selected_semester }}{% endif %}">Назад</a>
+                </li>
+            {% endif %}
+            <li class="page-item disabled">
+                <span class="page-link">Стр. {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
             </li>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p>Курсов по выбранному фильтру не найдено.</p>
+            {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if selected_semester %}&semester={{ selected_semester }}{% endif %}">Вперед</a>
+                </li>
+            {% endif %}
+        </ul>
+    </nav>
 {% endif %}
 {% endblock %}

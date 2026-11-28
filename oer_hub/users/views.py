@@ -6,10 +6,16 @@ from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, TemplateView
 
-from users.forms import ProfileUpdateForm, SignupForm, UserUpdateForm
+from users.forms import (
+    LoginForm,
+    ProfileUpdateForm,
+    SignupForm,
+    UserUpdateForm,
+)
 
 
 class UserLoginView(TitleMixin, LoginView):
+    form_class = LoginForm
     template_name = "users/login.html"
     title = "Вход в систему"
     redirect_authenticated_user = True

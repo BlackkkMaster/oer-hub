@@ -1,31 +1,43 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1>Профиль пользователя {{ user.username }}</h1>
-
-<section>
-    <h3>Информация о пользователе</h3>
-    <p><strong>Имя пользователя:</strong> {{ user.username }}</p>
-    <p><strong>Электронная почта:</strong> {{ user.email }}</p>
-    <p><strong>Роль:</strong> {{ user.profile.get_role_display }}</p>
-    <p><strong>Кафедра:</strong> {{ user.profile.department|default:"Не указана" }}</p>
-    <p><strong>Git логин:</strong> {{ user.profile.git_username|default:"Не привязан" }}</p>
-    {% if user.profile.bio %}
-        <p><strong>О себе:</strong> {{ user.profile.bio }}</p>
-    {% endif %}
-</section>
-
-<hr>
-
-<section>
-    <h3>Редактирование профиля</h3>
-    <form method="post">
-        {% csrf_token %}
-        <h4>Учетная запись</h4>
-        {{ user_form.as_p }}
-        <h4>Профиль кафедры</h4>
-        {{ profile_form.as_p }}
-        <button type="submit">Сохранить изменения</button>
-    </form>
-</section>
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white fw-semibold">Профиль пользователя</div>
+            <div class="card-body">
+                <h2 class="h5 mb-2">{{ user.username }}</h2>
+                <p class="mb-2"><span class="badge text-bg-primary">{{ user.profile.get_role_display }}</span></p>
+                <dl class="small mb-0">
+                    <dt class="text-muted">Электронная почта</dt>
+                    <dd>{{ user.email }}</dd>
+                    <dt class="text-muted">Кафедра</dt>
+                    <dd>{{ user.profile.department|default:"Не указана" }}</dd>
+                    <dt class="text-muted">Git логин</dt>
+                    <dd>{{ user.profile.git_username|default:"Не привязан" }}</dd>
+                    {% if user.profile.bio %}
+                        <dt class="text-muted">О себе</dt>
+                        <dd class="mb-0">{{ user.profile.bio }}</dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white fw-semibold">Редактирование профиля</div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <h3 class="h6 text-muted mb-3">Учетная запись</h3>
+                    {% include "includes/form.html" with form=user_form %}
+                    <hr>
+                    <h3 class="h6 text-muted mb-3">Профиль кафедры</h3>
+                    {% include "includes/form.html" with form=profile_form %}
+                    <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

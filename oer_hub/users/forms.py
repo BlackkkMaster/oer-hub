@@ -1,6 +1,7 @@
+from core.mixins import BootstrapFormMixin
 from django import forms
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from users.models import Profile, Role
 
@@ -12,7 +13,11 @@ PUBLIC_ROLE_CHOICES = (
 )
 
 
-class SignupForm(UserCreationForm):
+class LoginForm(BootstrapFormMixin, AuthenticationForm):
+    pass
+
+
+class SignupForm(BootstrapFormMixin, UserCreationForm):
     role = forms.ChoiceField(
         choices=PUBLIC_ROLE_CHOICES,
         label="Роль",
@@ -45,13 +50,13 @@ class SignupForm(UserCreationForm):
         return user
 
 
-class UserUpdateForm(forms.ModelForm):
+class UserUpdateForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = User
         fields = ("first_name", "last_name", "email")
 
 
-class ProfileUpdateForm(forms.ModelForm):
+class ProfileUpdateForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = Profile
         fields = ("department", "bio", "git_username")
