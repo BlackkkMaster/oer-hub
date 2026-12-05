@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="h2 mb-3">Поиск по курсам и материалам</h1>
+
+<form method="get" class="card card-body shadow-sm mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label for="search-q" class="form-label small text-muted mb-1">Поисковый запрос</label>
+            <input id="search-q" type="search" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Например: Python, лекции, базы данных...">
+        </div>
+        <div class="col-md-3">
+            <label for="search-semester" class="form-label small text-muted mb-1">Семестр</label>
+            <select id="search-semester" name="semester" class="form-select form-select-sm">
+                <option value="">Все семестры</option>
+                {% for sem in semesters %}
+                    <option value="{{ sem.id }}" {% if selected_semester == sem.id|stringformat:'s' %}selected{% endif %}>
+                        {{ sem.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label for="search-discipline" class="form-label small text-muted mb-1">Дисциплина</label>
+            <select id="search-discipline" name="discipline" class="form-select form-select-sm">
+                <option value="">Все</option>
+                {% for disc in disciplines %}
+                    <option value="{{ disc.id }}" {% if selected_discipline == disc.id|stringformat:'s' %}selected{% endif %}>
+                        {{ disc.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-primary btn-sm w-100">Найти</button>
+        </div>
+    </div>
+</form>
+
+{% if query %}
+    <section class="mb-4">
+        <h2 class="h4 mb-3">Найденные курсы <span class="badge text-bg-secondary">{{ courses|length }}</span></h2>
+        {% if courses %}
+            <div class="row g-3">
+                {% for course in courses %}
+                    <div class="col-md-6">
+                        <div class="card h-100 shadow-sm">
+                            <div class="card-body">
+                                <div class="mb-2 d-flex gap-2">
+                                    <span class="badge text-bg-primary">{{ course.semester.name }}</span>
+                                    <span class="badge text-bg-light border">{{ course.discipline.name }}</span>
+                                </div>
+                                <h3 class="h5 card-title">
+                                    <a href="{{ course.get_absolute_url }}" class="text-decoration-none">{{ course.name }}</a>
+                                </h3>
+                                <p class="card-text text-muted small mb-0">{{ course.description|truncatewords:22 }}</p>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="alert alert-light border">По запросу «{{ query }}» курсов не найдено.</div>
+        {% endif %}
+    </section>
+
+    <section>
+        <h2 class="h4 mb-3">Найденные материалы <span class="badge text-bg-secondary">{{ materials|length }}</span></h2>
+        {% if materials %}
+            <div class="card shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Материал</th>
+                                <th>Курс</th>
+                                <th>Версия</th>
+                                <th>Размер</th>
+                                <th class="text-end">Действие</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for material in materials %}
+                                <tr>
+                                    <td>
+                                        <div class="fw-medium">{{ material.title }}</div>
+                                        {% if material.description %}
+                                            <div class="small text-muted">{{ material.description|truncatewords:15 }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <a href="{{ material.course.get_absolute_url }}">{{ material.course.name }}</a>
+                                    </td>
+                                    <td><span class="badge text-bg-light border">{{ material.release_version }}</span></td>
+                                    <td>{{ material.file_size_display }}</td>
+                                    <td class="text-end">
+                                        {% if material.file %}
+                                            <a href="{{ material.file.url }}" download class="btn btn-outline-primary btn-sm">Скачать</a>
+                                        {% else %}
+                                            <a href="{{ material.course.get_absolute_url }}" class="btn btn-outline-secondary btn-sm">К курсу</a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        {% else %}
+            <div class="alert alert-light border">По запросу «{{ query }}» материалов не найдено.</div>
+        {% endif %}
+    </section>
+{% else %}
+    <div class="alert alert-secondary">Введите запрос для поиска по курсам, дисциплинам и учебным материалам.</div>
+{% endif %}
+{% endblock %}

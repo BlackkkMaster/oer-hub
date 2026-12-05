@@ -18,6 +18,10 @@
                     </li>
                 {% endif %}
             </ul>
+            <form class="d-flex me-lg-3 my-2 my-lg-0" action="{% url 'catalog:search' %}" method="get" role="search">
+                <input class="form-control form-control-sm me-2" type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Поиск курсов и файлов..." aria-label="Поиск">
+                <button class="btn btn-outline-info btn-sm" type="submit">Найти</button>
+            </form>
             <div class="d-flex align-items-center gap-2">
                 {% if user.is_authenticated %}
                     <a class="btn btn-outline-light btn-sm" href="{% url 'users:profile' %}">{{ user.username }}</a>

@@ -163,3 +163,41 @@ class CatalogTests(TestCase):
         self.assertTrue(
             Release.objects.filter(course=self.course, tag_name="v1.1.0").exists()
         )
+
+    def test_course_list_filter_by_discipline_and_sort(self):
+        other_disc = Discipline.objects.create(name="Базы данных", code="DB101")
+        Course.objects.create(
+            name="SQL на практике",
+            slug="sql-practice",
+            discipline=other_disc,
+            semester=self.semester,
+            teacher=self.teacher,
+            is_published=True,
+        )
+        response = self.client.get(
+            reverse("catalog:course_list"),
+            {"discipline": self.discipline.id, "sort": "name"},
+        )
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertContains(response, self.course.name)
+        self.assertNotContains(response, "SQL на практике")
+
+    def test_search_courses_and_materials(self):
+        Material.objects.create(
+            course=self.course,
+            title="Конспект по генераторам",
+            description="Итераторы и yield",
+            release_version="v1.0.0",
+        )
+        response = self.client.get(reverse("catalog:search"), {"q": "генераторам"})
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertTemplateUsed(response, "catalog/search.html")
+        self.assertContains(response, "Конспект по генераторам")
+
+        response_course = self.client.get(reverse("catalog:search"), {"q": "Python"})
+        self.assertContains(response_course, self.course.name)
+
+        empty_response = self.client.get(
+            reverse("catalog:search"), {"q": "несуществующийзапрос"}
+        )
+        self.assertNotContains(empty_response, self.course.name)

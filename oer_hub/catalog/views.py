@@ -5,6 +5,8 @@ from core.mixins import (
 )
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import connection
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.timezone import now
@@ -13,6 +15,7 @@ from django.views.generic import (
     DeleteView,
     DetailView,
     ListView,
+    TemplateView,
     UpdateView,
 )
 from gitea.services import (
@@ -23,7 +26,7 @@ from gitea.services import (
 )
 
 from catalog.forms import CourseForm, MaterialForm, ReleaseForm
-from catalog.models import Course, Material, Release, Semester
+from catalog.models import Course, Discipline, Material, Release, Semester
 
 
 class CourseListView(TitleMixin, ListView):
@@ -32,6 +35,12 @@ class CourseListView(TitleMixin, ListView):
     context_object_name = "courses"
     title = "Каталог курсов"
     paginate_by = 12
+
+    SORT_OPTIONS = {
+        "semester": ("semester__number", "name"),
+        "name": ("name",),
+        "newest": ("-created_at",),
+    }
 
     def get_queryset(self):
         queryset = (
@@ -42,12 +51,105 @@ class CourseListView(TitleMixin, ListView):
         semester_id = self.request.GET.get("semester")
         if semester_id and semester_id.isdigit():
             queryset = queryset.filter(semester_id=semester_id)
-        return queryset
+
+        discipline_id = self.request.GET.get("discipline")
+        if discipline_id and discipline_id.isdigit():
+            queryset = queryset.filter(discipline_id=discipline_id)
+
+        sort_key = self.request.GET.get("sort", "semester")
+        ordering = self.SORT_OPTIONS.get(sort_key, ("semester__number", "name"))
+        return queryset.order_by(*ordering)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["semesters"] = Semester.objects.filter(is_active=True)
-        context["selected_semester"] = self.request.GET.get("semester")
+        context["disciplines"] = Discipline.objects.all()
+        context["selected_semester"] = self.request.GET.get("semester", "")
+        context["selected_discipline"] = self.request.GET.get("discipline", "")
+        context["selected_sort"] = self.request.GET.get("sort", "semester")
+        return context
+
+
+class SearchView(TitleMixin, TemplateView):
+    template_name = "catalog/search.html"
+    title = "Поиск по каталогу"
+
+    def _search_courses(self, query, semester_id, discipline_id):
+        queryset = Course.objects.filter(is_published=True).select_related(
+            "discipline", "semester", "teacher"
+        )
+        if semester_id and semester_id.isdigit():
+            queryset = queryset.filter(semester_id=semester_id)
+        if discipline_id and discipline_id.isdigit():
+            queryset = queryset.filter(discipline_id=discipline_id)
+
+        if not query:
+            return queryset.none()
+
+        if connection.vendor == "postgresql":
+            from django.contrib.postgres.search import SearchQuery, SearchVector
+
+            vector = SearchVector(
+                "name",
+                "description",
+                "discipline__name",
+                "discipline__code",
+            )
+            return queryset.annotate(search=vector).filter(search=SearchQuery(query))
+
+        return queryset.filter(
+            Q(name__icontains=query)
+            | Q(description__icontains=query)
+            | Q(discipline__name__icontains=query)
+            | Q(discipline__code__icontains=query)
+            | Q(teacher__username__icontains=query)
+            | Q(teacher__last_name__icontains=query)
+        ).distinct()
+
+    def _search_materials(self, query, semester_id, discipline_id):
+        queryset = Material.objects.filter(course__is_published=True).select_related(
+            "course", "course__semester", "course__discipline"
+        )
+        if semester_id and semester_id.isdigit():
+            queryset = queryset.filter(course__semester_id=semester_id)
+        if discipline_id and discipline_id.isdigit():
+            queryset = queryset.filter(course__discipline_id=discipline_id)
+
+        if not query:
+            return queryset.none()
+
+        if connection.vendor == "postgresql":
+            from django.contrib.postgres.search import SearchQuery, SearchVector
+
+            vector = SearchVector(
+                "title",
+                "description",
+                "file_path",
+                "release_version",
+            )
+            return queryset.annotate(search=vector).filter(search=SearchQuery(query))
+
+        return queryset.filter(
+            Q(title__icontains=query)
+            | Q(description__icontains=query)
+            | Q(file_path__icontains=query)
+            | Q(release_version__icontains=query)
+            | Q(course__name__icontains=query)
+        ).distinct()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        query = self.request.GET.get("q", "").strip()
+        semester_id = self.request.GET.get("semester", "")
+        discipline_id = self.request.GET.get("discipline", "")
+
+        context["query"] = query
+        context["semesters"] = Semester.objects.filter(is_active=True)
+        context["disciplines"] = Discipline.objects.all()
+        context["selected_semester"] = semester_id
+        context["selected_discipline"] = discipline_id
+        context["courses"] = self._search_courses(query, semester_id, discipline_id)
+        context["materials"] = self._search_materials(query, semester_id, discipline_id)
         return context
 
 

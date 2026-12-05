@@ -8,16 +8,44 @@
     {% endif %}
 </div>
 
-<div class="mb-4 d-flex flex-wrap gap-2">
-    <a href="{% url 'catalog:course_list' %}" class="btn btn-sm {% if not selected_semester %}btn-dark{% else %}btn-outline-dark{% endif %}">
-        Все семестры
-    </a>
-    {% for sem in semesters %}
-        <a href="{% url 'catalog:course_list' %}?semester={{ sem.id }}" class="btn btn-sm {% if selected_semester == sem.id|stringformat:'s' %}btn-dark{% else %}btn-outline-dark{% endif %}">
-            {{ sem.name }}
-        </a>
-    {% endfor %}
-</div>
+<form method="get" class="card card-body shadow-sm mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label for="semester" class="form-label small text-muted mb-1">Семестр</label>
+            <select id="semester" name="semester" class="form-select form-select-sm">
+                <option value="">Все семестры</option>
+                {% for sem in semesters %}
+                    <option value="{{ sem.id }}" {% if selected_semester == sem.id|stringformat:'s' %}selected{% endif %}>
+                        {{ sem.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label for="discipline" class="form-label small text-muted mb-1">Дисциплина</label>
+            <select id="discipline" name="discipline" class="form-select form-select-sm">
+                <option value="">Все дисциплины</option>
+                {% for disc in disciplines %}
+                    <option value="{{ disc.id }}" {% if selected_discipline == disc.id|stringformat:'s' %}selected{% endif %}>
+                        {{ disc.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label for="sort" class="form-label small text-muted mb-1">Сортировка</label>
+            <select id="sort" name="sort" class="form-select form-select-sm">
+                <option value="semester" {% if selected_sort == "semester" %}selected{% endif %}>По семестру</option>
+                <option value="name" {% if selected_sort == "name" %}selected{% endif %}>По названию</option>
+                <option value="newest" {% if selected_sort == "newest" %}selected{% endif %}>Сначала новые</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-dark btn-sm flex-grow-1">Применить</button>
+            <a href="{% url 'catalog:course_list' %}" class="btn btn-outline-secondary btn-sm">Сброс</a>
+        </div>
+    </div>
+</form>
 
 <div class="row g-3">
     {% for course in courses %}
@@ -62,7 +90,7 @@
         <ul class="pagination justify-content-center">
             {% if page_obj.has_previous %}
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if selected_semester %}&semester={{ selected_semester }}{% endif %}">Назад</a>
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if selected_semester %}&semester={{ selected_semester }}{% endif %}{% if selected_discipline %}&discipline={{ selected_discipline }}{% endif %}&sort={{ selected_sort }}">Назад</a>
                 </li>
             {% endif %}
             <li class="page-item disabled">
@@ -70,7 +98,7 @@
             </li>
             {% if page_obj.has_next %}
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if selected_semester %}&semester={{ selected_semester }}{% endif %}">Вперед</a>
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if selected_semester %}&semester={{ selected_semester }}{% endif %}{% if selected_discipline %}&discipline={{ selected_discipline }}{% endif %}&sort={{ selected_sort }}">Вперед</a>
                 </li>
             {% endif %}
         </ul>
