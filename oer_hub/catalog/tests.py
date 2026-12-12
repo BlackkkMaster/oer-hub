@@ -201,3 +201,15 @@ class CatalogTests(TestCase):
             reverse("catalog:search"), {"q": "несуществующийзапрос"}
         )
         self.assertNotContains(empty_response, self.course.name)
+
+    def test_seed_pilot_command_is_idempotent(self):
+        from django.core.management import call_command
+
+        call_command("seed_pilot")
+        call_command("seed_pilot")
+        self.assertTrue(Course.objects.filter(slug="python-basics").exists())
+        self.assertTrue(Course.objects.filter(slug="databases-sql").exists())
+        self.assertEqual(
+            Course.objects.filter(slug__in=["python-basics", "databases-sql"]).count(),
+            2,
+        )
