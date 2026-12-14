@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from catalog.models import Course, Material, Release
+from catalog.models import Course, Material, MaterialVersion, Release
 from django.utils.dateparse import parse_datetime
 from django.utils.timezone import now
 
@@ -147,6 +147,15 @@ def process_release_event(payload: dict) -> Optional[Release]:
     return release
 
 
+def _next_material_version(material: Material) -> str:
+    count = material.versions.count() + 1
+    candidate = f"v{count}.0"
+    while material.versions.filter(version=candidate).exists():
+        count += 1
+        candidate = f"v{count}.0"
+    return candidate
+
+
 def process_push_event(payload: dict) -> int:
     slug = _extract_repo_slug(payload)
     if not slug:
@@ -160,17 +169,39 @@ def process_push_event(payload: dict) -> int:
     for commit in commits:
         commit_message = (commit.get("message") or "").strip().splitlines()
         summary = commit_message[0] if commit_message else "Обновление в Git"
-        for file_path in commit.get("added") or []:
-            _, created = Material.objects.get_or_create(
+        commit_sha = (commit.get("id") or "")[:12]
+        changed_paths = list(commit.get("added") or []) + list(
+            commit.get("modified") or []
+        )
+        for file_path in dict.fromkeys(changed_paths):
+            material, created = Material.objects.get_or_create(
                 course=course,
                 file_path=file_path,
                 defaults={
                     "title": Path(file_path).name,
                     "description": summary,
-                    "release_version": (payload.get("ref") or "main").split("/")[-1],
+                    "release_version": "v1.0",
                 },
             )
-            if created:
+            version_label = (
+                f"v1.0-{commit_sha[:7]}"
+                if created and commit_sha
+                else _next_material_version(material)
+            )
+            if created and not commit_sha:
+                version_label = "v1.0"
+            _, ver_created = MaterialVersion.objects.get_or_create(
+                material=material,
+                version=version_label,
+                defaults={
+                    "file_path": file_path,
+                    "changelog": summary,
+                    "commit_sha": commit_sha,
+                },
+            )
+            if ver_created:
+                material.release_version = version_label
+                material.save(update_fields=["release_version"])
                 created_count += 1
     return created_count
 

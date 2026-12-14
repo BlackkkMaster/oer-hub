@@ -5,7 +5,14 @@ from django.core.management.base import BaseCommand
 from django.utils.timezone import now
 from users.models import Role
 
-from catalog.models import Course, Discipline, Material, Release, Semester
+from catalog.models import (
+    Course,
+    Discipline,
+    Material,
+    MaterialVersion,
+    Release,
+    Semester,
+)
 
 User = get_user_model()
 
@@ -153,7 +160,7 @@ class Command(BaseCommand):
                 },
             )
             for title, desc, file_path, file_size in item["materials"]:
-                Material.objects.get_or_create(
+                material, _ = Material.objects.get_or_create(
                     course=course,
                     file_path=file_path,
                     defaults={
@@ -162,6 +169,15 @@ class Command(BaseCommand):
                         "release": release,
                         "release_version": item["release_tag"],
                         "file_size": file_size,
+                    },
+                )
+                MaterialVersion.objects.get_or_create(
+                    material=material,
+                    version=item["release_tag"],
+                    defaults={
+                        "file_path": file_path,
+                        "file_size": file_size,
+                        "changelog": desc,
                     },
                 )
 

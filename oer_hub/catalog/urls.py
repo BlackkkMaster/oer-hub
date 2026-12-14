@@ -7,7 +7,10 @@ from catalog.views import (
     CourseUpdateView,
     MaterialCreateView,
     MaterialDeleteView,
-    ReleaseCreateView,
+    MaterialDetailView,
+    MaterialLatestDownloadView,
+    MaterialVersionCreateView,
+    MaterialVersionDownloadView,
     SearchView,
 )
 
@@ -25,13 +28,28 @@ urlpatterns = [
         name="material_upload",
     ),
     path(
+        "<slug:slug>/materials/<slug:material_slug>/",
+        MaterialDetailView.as_view(),
+        name="material_detail",
+    ),
+    path(
+        "<slug:slug>/materials/<slug:material_slug>/latest/",
+        MaterialLatestDownloadView.as_view(),
+        name="material_latest",
+    ),
+    path(
+        "<slug:slug>/materials/<slug:material_slug>/versions/new/",
+        MaterialVersionCreateView.as_view(),
+        name="material_version_create",
+    ),
+    path(
+        "<slug:slug>/materials/<slug:material_slug>/v/<str:version>/",
+        MaterialVersionDownloadView.as_view(),
+        name="material_version_download",
+    ),
+    path(
         "<slug:slug>/materials/<int:pk>/delete/",
         MaterialDeleteView.as_view(),
         name="material_delete",
-    ),
-    path(
-        "<slug:slug>/releases/create/",
-        ReleaseCreateView.as_view(),
-        name="release_create",
     ),
 ]

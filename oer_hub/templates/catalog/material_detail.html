@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{% url 'homepage:index' %}">Главная</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'catalog:course_list' %}">Каталог</a></li>
+        <li class="breadcrumb-item"><a href="{{ course.get_absolute_url }}">{{ course.name }}</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ material.title }}</li>
+    </ol>
+</nav>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div>
+                <div class="mb-2 d-flex flex-wrap gap-2">
+                    <span class="badge text-bg-primary">{{ material.current_version_label }}</span>
+                    {% if material.extension %}
+                        <span class="badge text-bg-light border">{{ material.extension }}</span>
+                    {% endif %}
+                    <span class="badge text-bg-light border">{{ material.file_size_display }}</span>
+                </div>
+                <h1 class="h3 mb-2">{{ material.title }}</h1>
+                {% if material.description %}
+                    <p class="text-muted mb-0">{{ material.description }}</p>
+                {% endif %}
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ material.get_latest_download_url }}" class="btn btn-primary btn-sm">Скачать актуальную версию</a>
+                {% if can_edit %}
+                    <a href="{% url 'catalog:material_version_create' course.slug material.slug %}" class="btn btn-success btn-sm">Загрузить новую версию</a>
+                    <a href="{% url 'catalog:material_delete' course.slug material.pk %}" class="btn btn-outline-danger btn-sm">Удалить</a>
+                {% endif %}
+            </div>
+        </div>
+        <hr>
+        <div class="small text-muted mb-1">Постоянная ссылка на актуальную версию (не меняется при обновлении):</div>
+        <pre class="bg-light border rounded p-2 small mb-0"><code>{{ latest_url }}</code></pre>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center bg-white">
+        <span class="fw-semibold">История версий</span>
+        <span class="badge text-bg-secondary">{{ material.versions.count }}</span>
+    </div>
+    {% if material.versions.all %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Версия</th>
+                        <th>Изменения</th>
+                        <th>Размер</th>
+                        <th>Дата</th>
+                        <th class="text-end">Скачать</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ver in material.versions.all %}
+                        <tr>
+                            <td class="text-nowrap">
+                                <span class="badge {% if forloop.first %}text-bg-primary{% else %}text-bg-light border{% endif %}">{{ ver.version }}</span>
+                                {% if forloop.first %}
+                                    <span class="small text-success ms-1">актуальная</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {{ ver.changelog|default:"—" }}
+                                {% if ver.commit_sha %}
+                                    <div class="small text-muted"><code>{{ ver.commit_sha|slice:":7" }}</code></div>
+                                {% endif %}
+                            </td>
+                            <td class="text-nowrap">{{ ver.file_size_display }}</td>
+                            <td class="text-nowrap small text-muted">{{ ver.created_at|date:"d.m.Y H:i" }}</td>
+                            <td class="text-end">
+                                <a href="{% url 'catalog:material_version_download' course.slug material.slug ver.version %}" class="btn btn-outline-secondary btn-sm">Скачать</a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="card-body text-muted">История версий пока пуста.</div>
+    {% endif %}
+</div>
+{% endblock %}

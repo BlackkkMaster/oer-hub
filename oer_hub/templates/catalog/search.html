@@ -47,7 +47,9 @@
                         <div class="card h-100 shadow-sm">
                             <div class="card-body">
                                 <div class="mb-2 d-flex gap-2">
-                                    <span class="badge text-bg-primary">{{ course.semester.name }}</span>
+                                    {% if course.semester %}
+                                        <span class="badge text-bg-primary">{{ course.semester.name }}</span>
+                                    {% endif %}
                                     <span class="badge text-bg-light border">{{ course.discipline.name }}</span>
                                 </div>
                                 <h3 class="h5 card-title">
@@ -83,7 +85,9 @@
                             {% for material in materials %}
                                 <tr>
                                     <td>
-                                        <div class="fw-medium">{{ material.title }}</div>
+                                        <div class="fw-medium">
+                                            <a href="{{ material.get_absolute_url }}" class="text-decoration-none">{{ material.title }}</a>
+                                        </div>
                                         {% if material.description %}
                                             <div class="small text-muted">{{ material.description|truncatewords:15 }}</div>
                                         {% endif %}
@@ -91,14 +95,10 @@
                                     <td>
                                         <a href="{{ material.course.get_absolute_url }}">{{ material.course.name }}</a>
                                     </td>
-                                    <td><span class="badge text-bg-light border">{{ material.release_version }}</span></td>
+                                    <td><span class="badge text-bg-light border">{{ material.current_version_label }}</span></td>
                                     <td>{{ material.file_size_display }}</td>
                                     <td class="text-end">
-                                        {% if material.file %}
-                                            <a href="{{ material.file.url }}" download class="btn btn-outline-primary btn-sm">Скачать</a>
-                                        {% else %}
-                                            <a href="{{ material.course.get_absolute_url }}" class="btn btn-outline-secondary btn-sm">К курсу</a>
-                                        {% endif %}
+                                        <a href="{{ material.get_latest_download_url }}" class="btn btn-outline-primary btn-sm">Актуальная</a>
                                     </td>
                                 </tr>
                             {% endfor %}

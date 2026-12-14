@@ -14,7 +14,9 @@
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
             <div>
                 <div class="mb-2 d-flex flex-wrap gap-2">
-                    <span class="badge text-bg-primary">{{ course.semester.name }}</span>
+                    {% if course.semester %}
+                        <span class="badge text-bg-primary">{{ course.semester.name }}</span>
+                    {% endif %}
                     <span class="badge text-bg-light border">{{ course.discipline.name }}</span>
                     {% if not course.is_published %}
                         <span class="badge text-bg-warning">Черновик</span>
@@ -31,7 +33,6 @@
                 {% endif %}
                 {% if can_edit %}
                     <a href="{% url 'catalog:material_upload' course.slug %}" class="btn btn-primary btn-sm">Загрузить материал</a>
-                    <a href="{% url 'catalog:release_create' course.slug %}" class="btn btn-outline-primary btn-sm">Выпустить релиз</a>
                     <a href="{% url 'catalog:course_edit' course.slug %}" class="btn btn-outline-secondary btn-sm">Редактировать</a>
                 {% endif %}
             </div>
@@ -56,7 +57,7 @@
                         <thead class="table-light">
                             <tr>
                                 <th>Материал</th>
-                                <th>Версия</th>
+                                <th>Актуальная версия</th>
                                 <th>Формат</th>
                                 <th>Размер</th>
                                 <th class="text-end">Действия</th>
@@ -66,7 +67,9 @@
                             {% for material in course.materials.all %}
                                 <tr>
                                     <td>
-                                        <div class="fw-medium">{{ material.title }}</div>
+                                        <div class="fw-medium">
+                                            <a href="{{ material.get_absolute_url }}" class="text-decoration-none">{{ material.title }}</a>
+                                        </div>
                                         {% if material.description %}
                                             <div class="small text-muted">{{ material.description }}</div>
                                         {% endif %}
@@ -74,14 +77,16 @@
                                             <div class="small text-muted"><code>{{ material.file_path }}</code></div>
                                         {% endif %}
                                     </td>
-                                    <td><span class="badge text-bg-light border">{{ material.release_version }}</span></td>
+                                    <td>
+                                        <span class="badge text-bg-light border">{{ material.current_version_label }}</span>
+                                        <div class="small text-muted">Версий: {{ material.versions.count }}</div>
+                                    </td>
                                     <td>{{ material.extension|default:"—" }}</td>
                                     <td class="text-nowrap">{{ material.file_size_display }}</td>
                                     <td class="text-end text-nowrap">
-                                        {% if material.file %}
-                                            <a href="{{ material.file.url }}" download class="btn btn-outline-primary btn-sm">Скачать</a>
-                                        {% endif %}
+                                        <a href="{{ material.get_latest_download_url }}" class="btn btn-outline-primary btn-sm">Актуальная</a>
                                         {% if can_edit %}
+                                            <a href="{% url 'catalog:material_version_create' course.slug material.slug %}" class="btn btn-outline-success btn-sm">Обновить</a>
                                             <a href="{% url 'catalog:material_delete' course.slug material.pk %}" class="btn btn-outline-danger btn-sm">Удалить</a>
                                         {% endif %}
                                     </td>
@@ -97,7 +102,7 @@
     </div>
 
     <div class="col-lg-4">
-        <div class="card shadow-sm mb-4">
+        <div class="card shadow-sm">
             <div class="card-header fw-semibold bg-white">Git-репозиторий (Gitea)</div>
             <div class="card-body">
                 {% if course.git_repository_url %}
@@ -109,37 +114,6 @@
                 {% else %}
                     <p class="text-muted small mb-0">Репозиторий синхронизируется или ещё не создан в Gitea.</p>
                 {% endif %}
-            </div>
-        </div>
-
-        <div class="card shadow-sm">
-            <div class="card-header d-flex justify-content-between align-items-center bg-white">
-                <span class="fw-semibold">Релизы версий</span>
-                <span class="badge text-bg-secondary">{{ course.releases.count }}</span>
-            </div>
-            <div class="list-group list-group-flush">
-                {% for release in course.releases.all %}
-                    <div class="list-group-item">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="fw-semibold">{{ release.tag_name }}</span>
-                            {% if release.is_prerelease %}
-                                <span class="badge text-bg-warning">Пререлиз</span>
-                            {% endif %}
-                        </div>
-                        <div class="small fw-medium">{{ release.title }}</div>
-                        {% if release.notes %}
-                            <div class="small text-muted mt-1">{{ release.notes }}</div>
-                        {% endif %}
-                        <div class="d-flex justify-content-between align-items-center mt-2 small text-muted">
-                            <span>{{ release.published_at|date:"d.m.Y" }}</span>
-                            {% if release.archive_url %}
-                                <a href="{{ release.archive_url }}" class="btn btn-outline-secondary btn-sm py-0">ZIP</a>
-                            {% endif %}
-                        </div>
-                    </div>
-                {% empty %}
-                    <div class="list-group-item text-muted small">Релизов пока нет.</div>
-                {% endfor %}
             </div>
         </div>
     </div>

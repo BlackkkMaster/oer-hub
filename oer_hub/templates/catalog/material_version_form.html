@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h1 class="h4 mb-0">Новая версия — {{ material.title }}</h1>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Текущая версия: <strong>{{ material.current_version_label }}</strong>.
+                    После загрузки постоянная ссылка <code>{{ material.get_latest_download_url }}</code> автоматически начнёт отдавать новую версию.
+                </p>
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    {% include "includes/form.html" %}
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">Опубликовать версию</button>
+                        <a href="{{ material.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

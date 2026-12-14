@@ -171,3 +171,32 @@ class GiteaWebhookTests(TestCase):
                 course=self.course, file_path="lectures/lecture_01.pdf"
             ).exists()
         )
+        material = Material.objects.get(
+            course=self.course, file_path="lectures/lecture_01.pdf"
+        )
+        self.assertEqual(material.versions.count(), 1)
+
+        modify_payload = json.dumps(
+            {
+                "ref": "refs/heads/main",
+                "repository": {
+                    "name": self.course.slug,
+                    "full_name": f"department-oer/{self.course.slug}",
+                },
+                "commits": [
+                    {
+                        "id": "abcdef1234567890",
+                        "message": "Update lecture 1",
+                        "modified": ["lectures/lecture_01.pdf"],
+                    }
+                ],
+            }
+        )
+        resp = self.client.post(
+            reverse("gitea:webhook"),
+            data=modify_payload,
+            content_type="application/json",
+            HTTP_X_GITEA_EVENT="push",
+        )
+        self.assertEqual(resp.status_code, HTTPStatus.OK)
+        self.assertEqual(material.versions.count(), 2)
