@@ -13,11 +13,16 @@
                     {% include "includes/form.html" %}
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn btn-primary">Сохранить</button>
-                        <a href="{% url 'catalog:course_list' %}" class="btn btn-outline-secondary">Отмена</a>
+                        {% if object.pk %}
+                            <a href="{{ object.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
+                        {% else %}
+                            <a href="{% url 'catalog:discipline_list' %}" class="btn btn-outline-secondary">Отмена</a>
+                        {% endif %}
                     </div>
                 </form>
             </div>
         </div>
     </div>
 </div>
+{% include "includes/slug_autofill.html" with source_id="id_name" %}
 {% endblock %}

@@ -1,67 +1,15 @@
 {% extends "base.html" %}
-
 {% block content %}
 <div class="p-4 p-md-5 mb-4 rounded-3 bg-white border shadow-sm">
-    <div class="col-lg-9">
-        <h1 class="display-6 fw-bold mb-3">Кафедральный репозиторий образовательных ресурсов</h1>
-        <p class="lead text-muted mb-4">Централизованное хранение, версионирование и публикация учебных материалов кафедры с интеграцией Gitea.</p>
-        <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-primary" href="{% url 'catalog:course_list' %}">Перейти в каталог</a>
-            {% if user.is_authenticated and user.profile.is_teacher or user.is_superuser or user.profile.is_admin %}
-                <a class="btn btn-outline-secondary" href="{% url 'catalog:course_create' %}">Создать курс</a>
-            {% endif %}
-        </div>
-    </div>
+    <h1 class="display-6 fw-bold mb-3">Материалы кафедры</h1>
+    <p class="lead text-muted">Откройте дисциплину, выберите семестр и скачайте нужную версию материала.</p>
+    <div class="d-flex gap-2"><a class="btn btn-primary" href="{% url 'catalog:discipline_list' %}">Все дисциплины</a>
+    {% if user.is_authenticated %}{% if user.is_superuser or user.profile.is_teacher or user.profile.is_admin %}<a class="btn btn-outline-primary" href="{% url 'catalog:discipline_create' %}">Добавить дисциплину</a>{% endif %}{% endif %}</div>
 </div>
-
-<div class="row g-4">
-    <div class="col-lg-3">
-        <div class="card shadow-sm">
-            <div class="card-header fw-semibold">Семестры</div>
-            <div class="list-group list-group-flush">
-                {% for semester in active_semesters %}
-                    <a href="{% url 'catalog:course_list' %}?semester={{ semester.id }}" class="list-group-item list-group-item-action">
-                        {{ semester.name }}
-                    </a>
-                {% empty %}
-                    <div class="list-group-item text-muted">Семестры пока не добавлены.</div>
-                {% endfor %}
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-9">
-        <h2 class="h4 mb-3">Последние добавленные курсы</h2>
-        <div class="row g-3">
-            {% for course in latest_courses %}
-                <div class="col-md-6">
-                    <div class="card h-100 shadow-sm">
-                        <div class="card-body d-flex flex-column">
-                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                {% if course.semester %}
-                                    <span class="badge text-bg-primary">{{ course.semester.name }}</span>
-                                {% else %}
-                                    <span class="badge text-bg-secondary">Общий курс</span>
-                                {% endif %}
-                                <span class="small text-muted">{{ course.discipline.code|default:course.discipline.name }}</span>
-                            </div>
-                            <h3 class="h5 card-title">
-                                <a class="text-decoration-none" href="{{ course.get_absolute_url }}">{{ course.name }}</a>
-                            </h3>
-                            <p class="card-text text-muted small flex-grow-1">
-                                {{ course.description|truncatewords:20|default:"Описание курса пока не заполнено." }}
-                            </p>
-                            <div class="small text-muted mt-2">
-                                Преподаватель: {{ course.teacher.get_full_name|default:course.teacher.username }}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            {% empty %}
-                <div class="col-12">
-                    <div class="alert alert-secondary mb-0">Курсы пока не созданы.</div>
-                </div>
-            {% endfor %}
-        </div>
-    </div>
+<h2 class="h4 mb-3">Недавно добавленные дисциплины</h2>
+<div class="row g-3">
+{% for discipline in latest_disciplines %}
+<div class="col-md-6 col-lg-4"><div class="card h-100 shadow-sm"><div class="card-body"><h3 class="h5"><a href="{{ discipline.get_absolute_url }}">{{ discipline.name }}</a></h3><p class="text-muted mb-0">{{ discipline.description|truncatewords:20 }}</p></div></div></div>
+{% empty %}<div class="col-12"><div class="alert alert-secondary">Дисциплин пока нет.</div></div>{% endfor %}
 </div>
 {% endblock %}

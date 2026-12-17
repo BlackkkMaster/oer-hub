@@ -1,0 +1,58 @@
+# AGENTS.md — OER Hub
+
+## Domain
+
+- The catalog contains `Discipline`, `Material`, `MaterialVersion`, and `Tag`. There is no `Course`, `Semester`, or `Release` model.
+- Discipline has a name, description, publication state, and slug. Do not add a discipline code field.
+- One discipline represents one department subject. Do not create a separate entry per teacher or semester.
+- `Material.discipline` is required. `Material.semester` is an optional positive integer from 1 to 99. Teachers can enter a new number when uploading; no semester catalog or seed data is required.
+- Materials without a semester appear under “Общие материалы”. The discipline detail page displays a tree by semester, then optional folder, then material.
+- Sort folders and materials in the discipline tree naturally: numeric parts of names are numbers, so “Лекция 2” precedes “Лекция 10”.
+- A folder controls the Git path and tree. The material upload form accepts an existing folder or a new name. Tags are optional cross-folder topic labels.
+- Store extracted PDF, DOCX, and text content in `Material.search_text` for search. PostgreSQL uses Russian full-text search; SQLite indexes Russian stems in `Material.search_terms`, so inflected forms match. Scanned PDFs require OCR, which is not implemented.
+- PDFs open in a browser tab through the latest, preview, and historical version URLs. Do not embed PDF previews in the material page. Add `?download=1` to a file URL to force a download.
+- Show a material's permanent latest-version URL in a read-only field with a one-click copy button; keep it easy to select manually if browser clipboard access fails.
+- On the discipline page, show the Git repository web URL in a read-only field with copy and open controls. Reuse the material link copying behavior and icon.
+- In the version history, show both creation and record modification timestamps. Each version has a copy button for its own permanent `/v/<version>/` URL; copy an absolute URL and offer manual copying when clipboard access fails.
+- A Git repository belongs to the discipline. Upload paths start with `semN/` or `common/`; the optional material folder follows that prefix. Git push imports infer the semester from `semN`.
+- Enable Gitea's LFS server in Docker. Manage a `.gitattributes` block in every discipline repository: binary and unknown file types use Git LFS; known text formats (including TeX, Markdown, HTML, JSON, and source code) remain normal Git files for diffs. The Gitea 1.22 contents API returns an LFS pointer for a stored binary, while its `/media/` API returns the full bytes. Verify pointer OID and size after a site upload, and serve Git-only versions through `/media/`. Ignore root `.gitattributes` and LFS migration commits in material webhooks.
+- Existing local binary material versions were recommitted as LFS objects and their `commit_sha` values updated. Earlier Git history still contains the original binary blobs; removing them requires a separate history rewrite and force push, which would invalidate external clones and old commit links.
+- `MaterialVersion` is the versioned file. Never serve a historical version from the latest file or the Git `main` branch. Use that version's stored file or commit SHA.
+- Published disciplines and materials are public. Drafts are visible to teachers and admins. Teachers and admins can add/edit disciplines and add/update/delete materials; students cannot.
+- A visitor with an `@mirea.ru` email may register as a teacher in this prototype. Email confirmation is a future task. No student registration is offered.
+- Teacher registration requires surname, given name, patronymic, email, and password. Generate the same Latin username for Django and Gitea from the full name; Gitea stores the password and Django stores an unusable password.
+- Teacher login begins at `/users/login/` and redirects through Gitea OAuth. Gitea establishes its browser session before returning an authorization code; the callback verifies state, exchanges the code, checks the Gitea account against the existing local teacher and signs into Django. Keep `/users/admin-login/` for the local bootstrap superuser. Configure the OAuth client ID and secret plus `OER_HUB_PUBLIC_URL` in the environment.
+- Keep several pending OAuth states in the Django session: opening login twice or using multiple tabs must not invalidate an earlier Gitea callback. Consume only the matching state after it returns.
+- Logout is a POST to Django. For teacher sessions on the same hostname as Gitea (the local `localhost:8000` / `localhost:3000` setup), clear Gitea's session, remember and CSRF browser cookies as well as the Django session. This removes browser access, though it does not revoke the server-side Gitea session identifier. If hostnames differ, clear Django and show an explicit incomplete-logout warning; never claim both sessions ended. The bootstrap superuser uses local Django logout only.
+- Gitea self-registration is disabled. The user profile does not expose a separate Git username or department field. The site-wide department label is “Кафедра высшей математики 3”. Do not show the student group in the footer.
+- The web interface lets all teacher and admin accounts edit. `sync_gitea` reconciles discipline repositories and collaborator access.
+- Staff users see an “Админка” link to Django admin. Only role admins and superusers may delete a discipline from its detail page. The confirmation deletes its Gitea repository first; if that fails (other than an already missing repository), keep the discipline. After deleting the catalog records, remove their local files. Disable discipline deletion inside Django admin so it cannot bypass repository and file cleanup.
+- Record the uploading teacher on `Material.created_by` and the author of each version on `MaterialVersion.created_by`. A Gitea push credits the matching local pusher account when present. Display short names as “Фамилия И. О.”. Show only that short name in the middle column of version history, without an “added version” label. Show the latest version's author in the discipline material list. If an older version has no reliable author, say so without guessing.
+- Keep material action buttons compact and able to wrap without growing to the height of the material details. Use inline SVG icons for open, download, new version, delete, and copy actions; keep text labels visible.
+- Set `GITEA_WEBHOOK_URL` to the Django webhook address reachable from the Gitea container. Repository sync creates the push hook when it is missing.
+- Do not add demonstration disciplines or courses automatically. The removed `seed_pilot` command must stay removed unless explicitly requested.
+- User-requested local sample data: teacher Муханов Сергей Александрович uses `mukhanov@mirea.ru` and generated username `muhanov.s.a`. Do not store his password in this file or the repository. The uploaded PDF sets cover semesters 1 and 2 of “Линейная алгебра и аналитическая геометрия” and “Математический анализ”, grouped into “Лекции” and “Практические занятия”. The separate “Авторские комплекты” archive includes other subjects and is not part of this import.
+
+## URLs
+
+- Public paths: `/catalog/`, `/catalog/<slug>/`, `/catalog/<slug>/materials/<material_slug>/`, `.../latest/`, `.../preview/`, and `.../v/<version>/`.
+- Internal route names are `catalog:discipline_list`, `discipline_detail`, `discipline_create`, and `discipline_edit`. The browser URL contains no `course` segment.
+
+## Stack and work
+
+- Django 5.2, Python >=3.12, PostgreSQL in production, SQLite in development, Gitea, Redis, Bootstrap 5, Docker Compose.
+- Work from `oer-hub/`. Django project is in `oer_hub/`.
+- Keep `oer_hub/media/` out of git. In upload tests use a temporary `MEDIA_ROOT`.
+- Use readable Latin slugs for Russian discipline and material names.
+- Slugs are generated from names on the server and autofilled in create forms. Teachers may edit them. Explain that a slug is the URL segment and that changing an existing discipline slug breaks old links.
+- Use class based views and role mixins. Format and lint with Ruff, double quotes, 88 character lines.
+- Do not commit or push unless explicitly requested.
+
+## Verification
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+cd oer_hub && ../.venv/bin/python manage.py makemigrations --check --dry-run
+cd oer_hub && ../.venv/bin/python manage.py test
+```

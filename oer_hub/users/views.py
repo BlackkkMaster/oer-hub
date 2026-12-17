@@ -1,65 +1,177 @@
+import os
+import secrets
+from urllib.parse import urlencode, urlsplit
+
+from catalog.models import Discipline
 from core.mixins import TitleMixin
-from django.contrib.auth import login
+from django.contrib import messages
+from django.contrib.auth import login, logout
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.auth.views import LoginView, LogoutView
-from django.shortcuts import redirect
+from django.contrib.auth.views import LoginView
+from django.http import HttpResponseBadRequest
+from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views import View
 from django.views.generic import CreateView, TemplateView
+from gitea.client import GiteaAPIError, GiteaClient
+from gitea.services import get_external_base_url, grant_discipline_access
 
-from users.forms import (
-    LoginForm,
-    ProfileUpdateForm,
-    SignupForm,
-    UserUpdateForm,
-)
+from users.forms import LoginForm, SignupForm
+from users.models import User
 
 
-class UserLoginView(TitleMixin, LoginView):
+def oauth_callback_url(request):
+    public_url = os.getenv("OER_HUB_PUBLIC_URL", "").rstrip("/")
+    path = reverse_lazy("users:oauth_callback")
+    return f"{public_url}{path}" if public_url else request.build_absolute_uri(path)
+
+
+def oauth_error(request, message):
+    return render(request, "users/oauth_error.html", {"message": message}, status=400)
+
+
+class UserLoginView(View):
+    def get(self, request):
+        client_id = os.getenv("GITEA_OAUTH_CLIENT_ID", "")
+        if not client_id or not os.getenv("GITEA_OAUTH_CLIENT_SECRET", ""):
+            return HttpResponseBadRequest("Единый вход пока не настроен.")
+        state = secrets.token_urlsafe(32)
+        pending = request.session.get("gitea_oauth_pending", {})
+        pending = dict(list(pending.items())[-7:])
+        next_url = request.GET.get("next", "")
+        pending[state] = (
+            next_url
+            if url_has_allowed_host_and_scheme(next_url, {request.get_host()})
+            else ""
+        )
+        request.session["gitea_oauth_pending"] = pending
+        query = urlencode(
+            {
+                "client_id": client_id,
+                "redirect_uri": oauth_callback_url(request),
+                "response_type": "code",
+                "scope": "read:user",
+                "state": state,
+            }
+        )
+        return redirect(f"{get_external_base_url()}/login/oauth/authorize?{query}")
+
+
+class OAuthCallbackView(View):
+    def get(self, request):
+        state = request.GET.get("state", "")
+        code = request.GET.get("code", "")
+        pending = request.session.get("gitea_oauth_pending", {})
+        if not state or state not in pending or not code:
+            return oauth_error(
+                request,
+                "Срок попытки входа истёк или она уже завершена. Начните вход снова.",
+            )
+        next_url = pending.pop(state)
+        request.session["gitea_oauth_pending"] = pending
+        try:
+            client = GiteaClient()
+            tokens = client.exchange_oauth_code(
+                code,
+                oauth_callback_url(request),
+                os.getenv("GITEA_OAUTH_CLIENT_ID", ""),
+                os.getenv("GITEA_OAUTH_CLIENT_SECRET", ""),
+            )
+            account = client.get_oauth_user(tokens["access_token"])
+        except (GiteaAPIError, KeyError):
+            return oauth_error(request, "Не удалось завершить вход через Gitea.")
+        user = User.objects.filter(
+            username=account.get("login"), is_active=True
+        ).first()
+        if (
+            not user
+            or user.email.lower() != (account.get("email") or "").lower()
+            or not user.email.lower().endswith("@mirea.ru")
+            or not (user.profile.is_teacher or user.profile.is_admin)
+        ):
+            return oauth_error(request, "Учётная запись преподавателя не найдена.")
+        login(request, user, backend="users.backends.AuthBackend")
+        return redirect(next_url or "users:profile")
+
+
+class AdminLoginView(TitleMixin, LoginView):
     form_class = LoginForm
     template_name = "users/login.html"
-    title = "Вход в систему"
+    title = "Вход администратора"
     redirect_authenticated_user = True
 
+    def form_valid(self, form):
+        if not form.get_user().is_superuser:
+            form.add_error(None, "Этот вход предназначен для администратора.")
+            return self.form_invalid(form)
+        return super().form_valid(form)
 
-class UserLogoutView(LogoutView):
-    next_page = reverse_lazy("homepage:index")
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["admin_login"] = True
+        return context
+
+
+class UserLogoutView(View):
+    def post(self, request):
+        needs_gitea_logout = (
+            request.user.is_authenticated and not request.user.is_superuser
+        )
+        session_cookie = os.getenv("GITEA_SESSION_COOKIE_NAME", "i_like_gitea")
+        remember_cookie = os.getenv("GITEA_REMEMBER_COOKIE_NAME", "gitea_incredible")
+        external_url = get_external_base_url()
+        site_host = request.get_host().split(":", 1)[0].lower()
+        gitea_host = (urlsplit(external_url).hostname or "").lower()
+        logout(request)
+        if needs_gitea_logout and site_host != gitea_host:
+            return render(
+                request,
+                "users/logout_incomplete.html",
+                {"gitea_url": external_url},
+                status=502,
+            )
+        response = redirect("homepage:index")
+        if needs_gitea_logout:
+            for name in (session_cookie, remember_cookie, "_csrf"):
+                response.delete_cookie(name, path="/")
+        return response
 
 
 class SignupView(TitleMixin, CreateView):
     form_class = SignupForm
     template_name = "users/signup.html"
-    title = "Регистрация"
+    title = "Регистрация преподавателя"
     success_url = reverse_lazy("users:profile")
 
     def form_valid(self, form):
-        response = super().form_valid(form)
-        login(self.request, self.object, backend="users.backends.AuthBackend")
-        return response
+        data = form.cleaned_data
+        try:
+            GiteaClient().create_user(
+                username=form.generated_username,
+                email=data["email"],
+                password=data["password1"],
+                full_name=" ".join(
+                    (data["last_name"], data["first_name"], data["middle_name"])
+                ),
+            )
+        except GiteaAPIError:
+            form.add_error(None, "Не удалось создать учётную запись. Повторите позже.")
+            return self.form_invalid(form)
+        super().form_valid(form)
+        for discipline in Discipline.objects.all():
+            try:
+                grant_discipline_access(discipline, self.object)
+            except GiteaAPIError:
+                messages.warning(
+                    self.request,
+                    "Учётная запись создана, но доступ к некоторым "
+                    "Git-репозиториям пока не выдан.",
+                )
+                break
+        return redirect("users:login")
 
 
 class ProfileView(LoginRequiredMixin, TitleMixin, TemplateView):
     template_name = "users/profile.html"
-    title = "Профиль пользователя"
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        user = self.request.user
-        context["user_form"] = kwargs.get("user_form") or UserUpdateForm(instance=user)
-        context["profile_form"] = kwargs.get("profile_form") or ProfileUpdateForm(
-            instance=getattr(user, "profile", None)
-        )
-        return context
-
-    def post(self, request, *args, **kwargs):
-        user = request.user
-        user_form = UserUpdateForm(request.POST, instance=user)
-        profile_form = ProfileUpdateForm(
-            request.POST, instance=getattr(user, "profile", None)
-        )
-        if user_form.is_valid() and profile_form.is_valid():
-            user_form.save()
-            profile_form.save()
-            return redirect("users:profile")
-        return self.render_to_response(
-            self.get_context_data(user_form=user_form, profile_form=profile_form)
-        )
+    title = "Профиль преподавателя"

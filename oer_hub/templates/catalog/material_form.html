@@ -1,23 +1,44 @@
 {% extends "base.html" %}
-
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-lg-8">
-        <div class="card shadow-sm">
-            <div class="card-header bg-white">
-                <h1 class="h4 mb-0">Загрузка материала — {{ course.name }}</h1>
+<nav aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="{{ discipline.get_absolute_url }}">{{ discipline.name }}</a></li><li class="breadcrumb-item active">Добавить материал</li></ol></nav>
+<div class="row justify-content-center"><div class="col-lg-8"><div class="card shadow-sm"><div class="card-body p-4">
+    <h1 class="h3 mb-2">Добавить материал</h1>
+    <p class="text-muted">Укажите семестр или оставьте поле пустым для общих материалов.</p>
+    <form method="post" enctype="multipart/form-data" id="material-form">
+        {% csrf_token %}
+        {% for field in form %}
+            {% if field.name == "file" %}
+            <div class="mb-3">
+                <label for="{{ field.id_for_label }}" class="form-label fw-semibold">{{ field.label }}</label>
+                <div id="drop-zone" class="border border-2 border-primary-subtle rounded-3 bg-light text-center p-5" role="button" tabindex="0">
+                    <div class="fs-2 mb-2">📄</div><div class="fw-semibold">Перетащите файл сюда</div><div class="text-muted small mb-3">или выберите его на устройстве · до 50 МБ</div>
+                    {{ field }}<div id="chosen-file" class="small mt-2 text-primary"></div>
+                </div>
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             </div>
-            <div class="card-body">
-                <form method="post" enctype="multipart/form-data">
-                    {% csrf_token %}
-                    {% include "includes/form.html" %}
-                    <div class="d-flex gap-2">
-                        <button type="submit" class="btn btn-primary">Загрузить и сохранить</button>
-                        <a href="{{ course.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
+            {% else %}
+            <div class="mb-3"><label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>{{ field }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+            {% endif %}
+        {% endfor %}
+        <datalist id="semester-options">{% for number in semesters %}<option value="{{ number }}"></option>{% endfor %}</datalist>
+        <datalist id="folder-options">{% for folder in existing_folders %}<option value="{{ folder }}"></option>{% endfor %}</datalist>
+        <div class="d-flex gap-2"><button type="submit" class="btn btn-primary">Сохранить материал</button><a href="{{ discipline.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a></div>
+    </form>
+</div></div></div></div>
+<script>
+const zone = document.getElementById("drop-zone");
+const input = document.getElementById("id_file");
+const chosen = document.getElementById("chosen-file");
+const showFile = () => { chosen.textContent = input.files.length ? input.files[0].name : ""; };
+input.addEventListener("change", showFile);
+zone.addEventListener("dragover", event => { event.preventDefault(); zone.classList.add("border-primary"); });
+zone.addEventListener("dragleave", () => zone.classList.remove("border-primary"));
+zone.addEventListener("drop", event => {
+    event.preventDefault();
+    zone.classList.remove("border-primary");
+    if (event.dataTransfer.files.length) { input.files = event.dataTransfer.files; showFile(); }
+});
+zone.addEventListener("keydown", event => { if (event.target === zone && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); input.click(); } });
+</script>
+{% include "includes/slug_autofill.html" with source_id="id_title" %}
 {% endblock %}

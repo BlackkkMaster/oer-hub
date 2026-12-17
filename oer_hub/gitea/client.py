@@ -1,6 +1,7 @@
 import base64
 import os
 from typing import Any, Optional
+from urllib.parse import quote
 
 import httpx
 
@@ -107,19 +108,66 @@ class GiteaClient:
         username: str,
         email: str,
         password: str,
+        full_name: str = "",
         must_change_password: bool = False,
     ) -> dict[str, Any]:
         payload = {
             "username": username,
             "email": email,
             "password": password,
+            "full_name": full_name,
             "must_change_password": must_change_password,
             "visibility": "public",
         }
         return self._request("POST", "/admin/users", json=payload)
 
+    def authenticate_user(self, username: str, password: str) -> dict[str, Any] | None:
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                response = client.get(f"{self.api_url}/user", auth=(username, password))
+        except httpx.RequestError:
+            return None
+        if response.status_code != 200:
+            return None
+        return response.json()
+
+    def exchange_oauth_code(
+        self, code: str, redirect_uri: str, client_id: str, client_secret: str
+    ) -> dict[str, Any]:
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                response = client.post(
+                    f"{self.base_url}/login/oauth/access_token",
+                    json={
+                        "client_id": client_id,
+                        "client_secret": client_secret,
+                        "code": code,
+                        "grant_type": "authorization_code",
+                        "redirect_uri": redirect_uri,
+                    },
+                )
+            response.raise_for_status()
+            return response.json()
+        except (httpx.RequestError, httpx.HTTPStatusError, ValueError) as exc:
+            raise GiteaAPIError("Не удалось подтвердить вход через Gitea.") from exc
+
+    def get_oauth_user(self, access_token: str) -> dict[str, Any]:
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                response = client.get(
+                    f"{self.api_url}/user",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                )
+            response.raise_for_status()
+            return response.json()
+        except (httpx.RequestError, httpx.HTTPStatusError, ValueError) as exc:
+            raise GiteaAPIError("Не удалось получить профиль Gitea.") from exc
+
     def get_user(self, username: str) -> dict[str, Any]:
         return self._request("GET", f"/users/{username}")
+
+    def delete_repo(self, owner: str, repo: str) -> dict[str, Any]:
+        return self._request("DELETE", f"/repos/{owner}/{repo}")
 
     def ensure_user(self, username: str, email: str, password: str) -> dict[str, Any]:
         try:
@@ -183,7 +231,7 @@ class GiteaClient:
                 "content_type": "json",
                 "secret": secret,
             },
-            "events": ["push", "release"],
+            "events": ["push"],
             "active": True,
         }
         return self._request("POST", f"/repos/{owner}/{repo}/hooks", json=payload)
@@ -252,28 +300,6 @@ class GiteaClient:
     def list_repo_hooks(self, owner: str, repo: str) -> list[dict[str, Any]]:
         return self._request("GET", f"/repos/{owner}/{repo}/hooks")
 
-    def list_repo_releases(self, owner: str, repo: str) -> list[dict[str, Any]]:
-        return self._request("GET", f"/repos/{owner}/{repo}/releases")
-
-    def create_release(
-        self,
-        owner: str,
-        repo: str,
-        tag_name: str,
-        name: str,
-        body: str = "",
-        prerelease: bool = False,
-        target_commitish: str = "main",
-    ) -> dict[str, Any]:
-        payload = {
-            "tag_name": tag_name,
-            "name": name,
-            "body": body,
-            "prerelease": prerelease,
-            "target_commitish": target_commitish,
-        }
-        return self._request("POST", f"/repos/{owner}/{repo}/releases", json=payload)
-
     def get_file_info(
         self, owner: str, repo: str, path: str, ref: str = "main"
     ) -> dict[str, Any]:
@@ -282,6 +308,28 @@ class GiteaClient:
             f"/repos/{owner}/{repo}/contents/{path}",
             params={"ref": ref},
         )
+
+    def get_media_bytes(
+        self, owner: str, repo: str, path: str, ref: str = "main"
+    ) -> bytes:
+        url = f"{self.api_url}/repos/{owner}/{repo}/media/{quote(path, safe='/')}"
+        try:
+            with httpx.Client(timeout=30.0, follow_redirects=True) as client:
+                response = client.get(
+                    url,
+                    headers=self._get_headers(),
+                    auth=self._get_auth(),
+                    params={"ref": ref},
+                )
+        except httpx.RequestError as exc:
+            raise GiteaAPIError(f"Network error connecting to Gitea: {exc}") from exc
+        if response.status_code >= 400:
+            raise GiteaAPIError(
+                f"Gitea API error {response.status_code}: {response.text}",
+                status_code=response.status_code,
+                response=response,
+            )
+        return response.content
 
     def upload_file(
         self,

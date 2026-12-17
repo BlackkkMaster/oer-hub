@@ -29,13 +29,18 @@ class UserManager(BaseUserManager):
         return self.get_queryset().filter(is_active=True)
 
     def by_mail(self, email):
-        return self.active().get(email=self.normalize_email(email))
+        return self.active().get(email__iexact=email.strip())
 
 
 class User(AbstractUser):
     email = models.EmailField(
         verbose_name="электронная почта",
         unique=True,
+    )
+    middle_name = models.CharField(
+        verbose_name="отчество",
+        max_length=150,
+        blank=True,
     )
 
     objects = UserManager()
@@ -46,6 +51,15 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.username
+
+    @property
+    def display_name_short(self):
+        if not self.last_name or not self.first_name:
+            return self.username
+        initials = [self.first_name[0].upper() + "."]
+        if self.middle_name:
+            initials.append(self.middle_name[0].upper() + ".")
+        return f"{self.last_name} {' '.join(initials)}"
 
 
 class Role(models.TextChoices):
@@ -67,18 +81,8 @@ class Profile(models.Model):
         choices=Role.choices,
         default=Role.STUDENT,
     )
-    department = models.CharField(
-        verbose_name="кафедра",
-        max_length=255,
-        blank=True,
-    )
     bio = models.TextField(
         verbose_name="о себе",
-        blank=True,
-    )
-    git_username = models.CharField(
-        verbose_name="имя пользователя в Git",
-        max_length=150,
         blank=True,
     )
     attempts_count = models.PositiveIntegerField(

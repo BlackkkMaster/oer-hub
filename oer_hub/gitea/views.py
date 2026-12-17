@@ -8,7 +8,6 @@ from django.views.decorators.csrf import csrf_exempt
 from gitea.models import WebhookEvent
 from gitea.services import (
     process_push_event,
-    process_release_event,
     verify_webhook_signature,
 )
 
@@ -26,8 +25,16 @@ class GiteaWebhookView(View):
             return JsonResponse({"error": "Invalid JSON"}, status=400)
 
         event_type = request.headers.get("X-Gitea-Event", "unknown")
-        delivery_id = request.headers.get("X-Gitea-Delivery", "")
+        delivery_id = request.headers.get("X-Gitea-Delivery", "").strip()
         repo = (payload.get("repository") or {}).get("full_name", "")
+
+        if (
+            delivery_id
+            and WebhookEvent.objects.filter(
+                delivery_id=delivery_id, processed=True
+            ).exists()
+        ):
+            return JsonResponse({"status": "duplicate", "event": event_type})
 
         event = WebhookEvent.objects.create(
             event_type=event_type,
@@ -39,8 +46,6 @@ class GiteaWebhookView(View):
         try:
             if event_type == "push":
                 process_push_event(payload)
-            elif event_type == "release":
-                process_release_event(payload)
             event.processed = True
             event.save(update_fields=["processed"])
         except Exception as exc:

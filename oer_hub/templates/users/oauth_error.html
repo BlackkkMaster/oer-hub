@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-7 col-lg-6">
+    <div class="card shadow-sm"><div class="card-body p-4">
+        <h1 class="h4">Не удалось войти</h1>
+        <p>{{ message }}</p>
+        <a class="btn btn-primary" href="{% url 'users:login' %}">Начать вход снова</a>
+    </div></div>
+</div></div>
+{% endblock %}

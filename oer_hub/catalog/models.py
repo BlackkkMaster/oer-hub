@@ -6,96 +6,78 @@ from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
 
+from catalog.validators import semver_sort_key
 
-class Semester(NamedModel):
-    number = models.PositiveSmallIntegerField(
-        verbose_name="номер семестра",
-        unique=True,
-    )
-    is_active = models.BooleanField(
-        verbose_name="активен",
-        default=True,
-    )
+RUSSIAN_LATIN = str.maketrans(
+    {
+        "а": "a",
+        "б": "b",
+        "в": "v",
+        "г": "g",
+        "д": "d",
+        "е": "e",
+        "ё": "e",
+        "ж": "zh",
+        "з": "z",
+        "и": "i",
+        "й": "y",
+        "к": "k",
+        "л": "l",
+        "м": "m",
+        "н": "n",
+        "о": "o",
+        "п": "p",
+        "р": "r",
+        "с": "s",
+        "т": "t",
+        "у": "u",
+        "ф": "f",
+        "х": "h",
+        "ц": "ts",
+        "ч": "ch",
+        "ш": "sh",
+        "щ": "sch",
+        "ъ": "",
+        "ы": "y",
+        "ь": "",
+        "э": "e",
+        "ю": "yu",
+        "я": "ya",
+    }
+)
 
-    class Meta:
-        verbose_name = "семестр"
-        verbose_name_plural = "семестры"
-        ordering = ["number"]
+
+def readable_slug(value):
+    return slugify(value.lower().translate(RUSSIAN_LATIN))
 
 
 class Discipline(NamedModel):
-    code = models.CharField(
-        verbose_name="код дисциплины",
-        max_length=50,
-        blank=True,
-    )
-    description = models.TextField(
-        verbose_name="описание",
-        blank=True,
-    )
+    slug = models.SlugField(max_length=100, unique=True, blank=True)
+    description = models.TextField("описание", blank=True)
+    is_published = models.BooleanField("опубликована", default=True)
+    git_repository_url = models.URLField("ссылка на репозиторий Git", blank=True)
+    git_clone_url = models.CharField("URL клонирования Git", max_length=500, blank=True)
 
     class Meta:
         verbose_name = "дисциплина"
         verbose_name_plural = "дисциплины"
         ordering = ["name"]
 
-
-class Course(NamedModel):
-    slug = models.SlugField(
-        verbose_name="идентификатор (slug)",
-        max_length=100,
-        unique=True,
-    )
-    discipline = models.ForeignKey(
-        Discipline,
-        on_delete=models.PROTECT,
-        related_name="courses",
-        verbose_name="дисциплина",
-    )
-    semester = models.ForeignKey(
-        Semester,
-        on_delete=models.SET_NULL,
-        related_name="courses",
-        verbose_name="семестр",
-        null=True,
-        blank=True,
-    )
-    teacher = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="taught_courses",
-        verbose_name="преподаватель",
-    )
-    description = models.TextField(
-        verbose_name="описание курса",
-        blank=True,
-    )
-    is_published = models.BooleanField(
-        verbose_name="опубликован",
-        default=True,
-    )
-    git_repository_url = models.URLField(
-        verbose_name="ссылка на репозиторий Git",
-        blank=True,
-    )
-    git_clone_url = models.CharField(
-        verbose_name="URL клонирования Git",
-        max_length=500,
-        blank=True,
-    )
-
-    class Meta:
-        verbose_name = "курс"
-        verbose_name_plural = "курсы"
-        ordering = ["name"]
-
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(self.name, allow_unicode=False)
+            base = readable_slug(self.name)[:90] or "discipline"
+            candidate = base
+            number = 2
+            while (
+                Discipline.objects.exclude(pk=self.pk).filter(slug=candidate).exists()
+            ):
+                candidate = f"{base}-{number}"
+                number += 1
+            self.slug = candidate
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):
-        return reverse("catalog:course_detail", kwargs={"slug": self.slug})
+        return reverse("catalog:discipline_detail", kwargs={"slug": self.slug})
 
     @property
     def archive_url(self):
@@ -104,222 +86,152 @@ class Course(NamedModel):
         return ""
 
 
-class Release(TimeStampedModel):
-    course = models.ForeignKey(
-        Course,
-        on_delete=models.CASCADE,
-        related_name="releases",
-        verbose_name="курс",
-    )
-    tag_name = models.CharField(
-        verbose_name="тег версии",
-        max_length=100,
-    )
-    title = models.CharField(
-        verbose_name="название релиза",
-        max_length=255,
-    )
-    notes = models.TextField(
-        verbose_name="описание изменений",
-        blank=True,
-    )
-    archive_url = models.URLField(
-        verbose_name="ссылка на архив",
-        blank=True,
-    )
-    is_prerelease = models.BooleanField(
-        verbose_name="пререлиз",
-        default=False,
-    )
-    published_at = models.DateTimeField(
-        verbose_name="дата публикации",
-        null=True,
-        blank=True,
-    )
+class Tag(NamedModel):
+    slug = models.SlugField(max_length=100, unique=True)
 
     class Meta:
-        verbose_name = "релиз"
-        verbose_name_plural = "релизы"
-        ordering = ["-published_at", "-created_at"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["course", "tag_name"],
-                name="unique_course_release_tag",
-            )
-        ]
-
-    def __str__(self):
-        return f"{self.course.name} — {self.tag_name}"
+        verbose_name = "тег"
+        verbose_name_plural = "теги"
+        ordering = ["name"]
 
 
 class Material(TimeStampedModel):
-    course = models.ForeignKey(
-        Course,
+    discipline = models.ForeignKey(
+        Discipline,
         on_delete=models.CASCADE,
         related_name="materials",
-        verbose_name="курс",
+        verbose_name="дисциплина",
     )
-    release = models.ForeignKey(
-        Release,
+    title = models.CharField("название материала", max_length=255)
+    slug = models.SlugField("постоянный идентификатор", max_length=120, blank=True)
+    semester = models.PositiveSmallIntegerField("номер семестра", null=True, blank=True)
+    folder = models.CharField("папка внутри семестра", max_length=255, blank=True)
+    description = models.TextField("описание", blank=True)
+    tags = models.ManyToManyField(Tag, related_name="materials", blank=True)
+    search_text = models.TextField("текст для поиска", blank=True, editable=False)
+    search_terms = models.TextField("словоформы для поиска", blank=True, editable=False)
+    file = models.FileField("файл материала", upload_to="materials/%Y/%m/", blank=True)
+    file_path = models.CharField("путь в Git", max_length=500, blank=True)
+    file_size = models.PositiveBigIntegerField("размер файла", default=0)
+    current_version = models.CharField(
+        "текущая версия", max_length=50, default="v1.0.0"
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
-        related_name="materials",
-        verbose_name="релиз",
         null=True,
         blank=True,
-    )
-    title = models.CharField(
-        verbose_name="название материала",
-        max_length=255,
-    )
-    slug = models.SlugField(
-        verbose_name="постоянный идентификатор (slug)",
-        max_length=120,
-        blank=True,
-    )
-    description = models.TextField(
-        verbose_name="описание",
-        blank=True,
-    )
-    file = models.FileField(
-        verbose_name="файл материала",
-        upload_to="materials/%Y/%m/",
-        blank=True,
-    )
-    file_path = models.CharField(
-        verbose_name="путь в Git-репозитории",
-        max_length=500,
-        blank=True,
-    )
-    file_size = models.PositiveBigIntegerField(
-        verbose_name="размер файла (байт)",
-        default=0,
-    )
-    release_version = models.CharField(
-        verbose_name="текущая версия",
-        max_length=50,
-        default="v1.0.0",
+        related_name="created_materials",
+        verbose_name="автор загрузки",
     )
 
     class Meta:
         verbose_name = "материал"
         verbose_name_plural = "материалы"
-        ordering = ["-created_at"]
+        ordering = ["semester", "folder", "title"]
         constraints = [
             models.UniqueConstraint(
-                fields=["course", "slug"],
-                name="unique_course_material_slug",
+                fields=["discipline", "slug"], name="unique_discipline_material_slug"
             )
         ]
 
-    def _generate_unique_slug(self):
-        base = slugify(self.title, allow_unicode=False)
-        if not base:
-            base = slugify(Path(self.file_path).stem, allow_unicode=False)
-        if not base:
-            base = "material"
-        base = base[:100]
-        candidate = base
-        counter = 1
-        qs = Material.objects.filter(course_id=self.course_id)
-        if self.pk:
-            qs = qs.exclude(pk=self.pk)
-        while qs.filter(slug=candidate).exists():
-            counter += 1
-            candidate = f"{base}-{counter}"
-        return candidate
-
     def save(self, *args, **kwargs):
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None or {"title", "description", "search_text"} & set(
+            update_fields
+        ):
+            from catalog.search_terms import indexed_terms
+
+            self.search_terms = indexed_terms(
+                self.title, self.description, self.search_text
+            )
+            if update_fields is not None:
+                kwargs["update_fields"] = set(update_fields) | {"search_terms"}
+        self.folder = "/".join(
+            part.strip()
+            for part in self.folder.replace("\\", "/").split("/")
+            if part.strip()
+        )
         if not self.slug:
-            self.slug = self._generate_unique_slug()
+            base = readable_slug(self.title)[:100] or "material"
+            candidate = base
+            number = 2
+            while (
+                Material.objects.filter(
+                    discipline_id=self.discipline_id, slug=candidate
+                )
+                .exclude(pk=self.pk)
+                .exists()
+            ):
+                candidate = f"{base}-{number}"
+                number += 1
+            self.slug = candidate
         if self.file and hasattr(self.file, "size"):
-            try:
-                self.file_size = self.file.size
-            except Exception:
-                pass
-        if self.release and not self.release_version:
-            self.release_version = self.release.tag_name
+            self.file_size = self.file.size
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):
         return reverse(
             "catalog:material_detail",
-            kwargs={"slug": self.course.slug, "material_slug": self.slug},
+            kwargs={"slug": self.discipline.slug, "material_slug": self.slug},
         )
 
     def get_latest_download_url(self):
         return reverse(
             "catalog:material_latest",
-            kwargs={"slug": self.course.slug, "material_slug": self.slug},
+            kwargs={"slug": self.discipline.slug, "material_slug": self.slug},
         )
 
     @property
+    def sorted_versions(self):
+        return sorted(self.versions.all(), key=semver_sort_key, reverse=True)
+
+    @property
     def latest_version(self):
-        return self.versions.first()
+        versions = self.sorted_versions
+        return versions[0] if versions else None
 
     @property
     def current_version_label(self):
         latest = self.latest_version
-        return latest.version if latest else self.release_version
+        return latest.version if latest else self.current_version
 
     @property
     def extension(self):
         latest = self.latest_version
-        if latest and latest.extension:
-            return latest.extension
-        source = self.file.name if self.file else self.file_path
-        if not source:
-            return ""
-        return Path(source).suffix.lstrip(".").upper()
+        source = (
+            (latest.file.name if latest.file else latest.file_path) if latest else ""
+        )
+        source = source or (self.file.name if self.file else self.file_path)
+        return Path(source).suffix.lstrip(".").upper() if source else ""
 
     @property
     def file_size_display(self):
         latest = self.latest_version
-        size = latest.file_size if latest and latest.file_size > 0 else self.file_size
-        if size <= 0:
-            return "—"
-        if size < 1024:
-            return f"{size} Б"
-        if size < 1024 * 1024:
-            return f"{size / 1024:.1f} КБ"
-        return f"{size / (1024 * 1024):.1f} МБ"
+        size = latest.file_size if latest and latest.file_size else self.file_size
+        return format_file_size(size)
 
     def __str__(self):
-        return f"{self.title} ({self.current_version_label})"
+        return self.title
 
 
 class MaterialVersion(TimeStampedModel):
     material = models.ForeignKey(
-        Material,
-        on_delete=models.CASCADE,
-        related_name="versions",
-        verbose_name="материал",
+        Material, on_delete=models.CASCADE, related_name="versions"
     )
-    version = models.CharField(
-        verbose_name="версия",
-        max_length=50,
-    )
-    file = models.FileField(
-        verbose_name="файл версии",
-        upload_to="materials/%Y/%m/",
+    version = models.CharField("версия", max_length=50)
+    file = models.FileField("файл версии", upload_to="materials/%Y/%m/", blank=True)
+    file_path = models.CharField("путь в Git", max_length=500, blank=True)
+    file_size = models.PositiveBigIntegerField("размер файла", default=0)
+    changelog = models.TextField("описание изменений", blank=True)
+    commit_sha = models.CharField("хэш коммита", max_length=64, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
         blank=True,
-    )
-    file_path = models.CharField(
-        verbose_name="путь в Git-репозитории",
-        max_length=500,
-        blank=True,
-    )
-    file_size = models.PositiveBigIntegerField(
-        verbose_name="размер файла (байт)",
-        default=0,
-    )
-    changelog = models.TextField(
-        verbose_name="описание изменений",
-        blank=True,
-    )
-    commit_sha = models.CharField(
-        verbose_name="хэш коммита",
-        max_length=64,
-        blank=True,
+        related_name="created_material_versions",
+        verbose_name="автор версии",
     )
 
     class Meta:
@@ -328,36 +240,33 @@ class MaterialVersion(TimeStampedModel):
         ordering = ["-created_at", "-id"]
         constraints = [
             models.UniqueConstraint(
-                fields=["material", "version"],
-                name="unique_material_version",
+                fields=["material", "version"], name="unique_material_version"
             )
         ]
 
     def save(self, *args, **kwargs):
         if self.file and hasattr(self.file, "size"):
-            try:
-                self.file_size = self.file.size
-            except Exception:
-                pass
+            self.file_size = self.file.size
         super().save(*args, **kwargs)
 
     @property
     def extension(self):
         source = self.file.name if self.file else self.file_path
-        if not source:
-            return ""
-        return Path(source).suffix.lstrip(".").upper()
+        return Path(source).suffix.lstrip(".").upper() if source else ""
 
     @property
     def file_size_display(self):
-        size = self.file_size
-        if size <= 0:
-            return "—"
-        if size < 1024:
-            return f"{size} Б"
-        if size < 1024 * 1024:
-            return f"{size / 1024:.1f} КБ"
-        return f"{size / (1024 * 1024):.1f} МБ"
+        return format_file_size(self.file_size)
 
     def __str__(self):
         return f"{self.material.title} — {self.version}"
+
+
+def format_file_size(size):
+    if not size:
+        return "—"
+    if size < 1024:
+        return f"{size} Б"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.1f} КБ"
+    return f"{size / (1024 * 1024):.1f} МБ"

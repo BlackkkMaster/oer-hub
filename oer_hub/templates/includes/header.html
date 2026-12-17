@@ -1,6 +1,6 @@
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
     <div class="container">
-        <a class="navbar-brand fw-semibold" href="{% url 'homepage:index' %}">OER Hub</a>
+        <a class="navbar-brand fw-semibold" href="{% url 'homepage:index' %}">Кафедра высшей математики 3</a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-controls="mainNavbar" aria-expanded="false" aria-label="Меню">
             <span class="navbar-toggler-icon"></span>
         </button>
@@ -10,16 +10,21 @@
                     <a class="nav-link" href="{% url 'homepage:index' %}">Главная</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link" href="{% url 'catalog:course_list' %}">Каталог курсов</a>
+                    <a class="nav-link" href="{% url 'catalog:discipline_list' %}">Дисциплины</a>
                 </li>
-                {% if user.is_authenticated and user.profile.is_teacher or user.is_superuser or user.profile.is_admin %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{% url 'catalog:course_create' %}">Создать курс</a>
-                    </li>
+                {% if user.is_authenticated %}
+                    {% if user.is_superuser or user.profile.is_teacher or user.profile.is_admin %}
+                        <li class="nav-item">
+                            <a class="nav-link" href="{% url 'catalog:discipline_create' %}">Добавить дисциплину</a>
+                        </li>
+                    {% endif %}
+                    {% if user.is_staff %}
+                        <li class="nav-item"><a class="nav-link" href="{% url 'admin:index' %}">Админка</a></li>
+                    {% endif %}
                 {% endif %}
             </ul>
             <form class="d-flex me-lg-3 my-2 my-lg-0" action="{% url 'catalog:search' %}" method="get" role="search">
-                <input class="form-control form-control-sm me-2" type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Поиск курсов и файлов..." aria-label="Поиск">
+                <input class="form-control form-control-sm me-2" type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Поиск материалов..." aria-label="Поиск">
                 <button class="btn btn-outline-info btn-sm" type="submit">Найти</button>
             </form>
             <div class="d-flex align-items-center gap-2">
@@ -31,7 +36,7 @@
                     </form>
                 {% else %}
                     <a class="btn btn-outline-light btn-sm" href="{% url 'users:login' %}">Войти</a>
-                    <a class="btn btn-primary btn-sm" href="{% url 'users:signup' %}">Регистрация</a>
+                    <a class="btn btn-primary btn-sm" href="{% url 'users:signup' %}">Преподавателям</a>
                 {% endif %}
             </div>
         </div>

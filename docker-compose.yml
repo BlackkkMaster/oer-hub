@@ -32,7 +32,9 @@ services:
       - GITEA__server__DOMAIN=localhost
       - GITEA__server__SSH_PORT=2222
       - GITEA__server__ROOT_URL=http://localhost:3000/
+      - GITEA__server__LFS_START_SERVER=true
       - GITEA__security__INSTALL_LOCK=true
+      - GITEA__service__DISABLE_REGISTRATION=true
     ports:
       - "3000:3000"
       - "2222:2222"
@@ -57,6 +59,7 @@ services:
       - DJANGO_DEBUG=True
       - DJANGO_DB_ENGINE=sqlite3
       - GITEA_URL=http://gitea:3000
+      - GITEA_WEBHOOK_URL=http://web-dev:8000/gitea/webhook/
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       - gitea
@@ -79,6 +82,7 @@ services:
       - POSTGRES_HOST=db
       - POSTGRES_PORT=5432
       - GITEA_URL=http://gitea:3000
+      - GITEA_WEBHOOK_URL=http://web-prod:8000/gitea/webhook/
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       - db

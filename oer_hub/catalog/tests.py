@@ -1,295 +1,383 @@
 import tempfile
-from http import HTTPStatus
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
-from django.test import Client, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from gitea.client import GiteaAPIError
+from gitea.services import get_org_name
 from users.models import Role
 
-from catalog.models import (
-    Course,
-    Discipline,
-    Material,
-    MaterialVersion,
-    Semester,
-)
+from catalog.models import Discipline, Material, MaterialVersion
 
 User = get_user_model()
 
 
-class CatalogTests(TestCase):
+class DisciplineCatalogTests(TestCase):
     def setUp(self):
-        self.client = Client()
         self.teacher = User.objects.create_user(
-            username="testteacher",
-            email="teacher@test.com",
-            password="testpassword123",
+            username="teacher",
+            email="teacher@example.com",
+            password="pass12345",
+            last_name="Муханов",
+            first_name="Сергей",
+            middle_name="Александрович",
         )
         self.teacher.profile.role = Role.TEACHER
         self.teacher.profile.save()
-
         self.other_teacher = User.objects.create_user(
-            username="otherteacher",
-            email="other@test.com",
-            password="testpassword123",
+            username="other",
+            email="other@example.com",
+            password="pass12345",
+            last_name="Петров",
+            first_name="Пётр",
+            middle_name="Иванович",
         )
         self.other_teacher.profile.role = Role.TEACHER
         self.other_teacher.profile.save()
-
         self.student = User.objects.create_user(
-            username="teststudent",
-            email="student@test.com",
-            password="testpassword123",
+            username="student", email="student@example.com", password="pass12345"
         )
+        self.discipline = Discipline.objects.create(name="Предмет", slug="subject")
 
-        self.semester = Semester.objects.create(name="Семестр 1", number=1)
-        self.discipline = Discipline.objects.create(
-            name="Программирование", code="CS101"
+    def test_disciplines_have_no_course_or_teacher(self):
+        self.assertFalse(
+            any(field.name == "teacher" for field in Discipline._meta.fields)
         )
-        self.course = Course.objects.create(
-            name="Введение в Python",
-            slug="intro-to-python",
-            discipline=self.discipline,
-            semester=self.semester,
-            teacher=self.teacher,
-            description="Базовый курс по Python",
-            is_published=True,
-        )
-
-    def test_course_list_status_code(self):
-        response = self.client.get(reverse("catalog:course_list"))
-        self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertTemplateUsed(response, "catalog/course_list.html")
-        self.assertContains(response, self.course.name)
-
-    def test_course_detail_status_code(self):
-        response = self.client.get(
-            reverse("catalog:course_detail", kwargs={"slug": self.course.slug})
-        )
-        self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertTemplateUsed(response, "catalog/course_detail.html")
-        self.assertContains(response, self.course.name)
-
-    def test_course_detail_not_found(self):
-        response = self.client.get(
-            reverse("catalog:course_detail", kwargs={"slug": "non-existent"})
-        )
-        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
-
-    def test_course_without_semester(self):
-        course = Course.objects.create(
-            name="Факультатив по Git",
-            slug="git-elective",
-            discipline=self.discipline,
-            semester=None,
-            teacher=self.teacher,
-            is_published=True,
-        )
-        self.assertIsNone(course.semester)
+        self.assertFalse(any(field.name == "course" for field in Material._meta.fields))
         self.assertEqual(
-            self.client.get(course.get_absolute_url()).status_code,
-            HTTPStatus.OK,
-        )
-        self.assertContains(
-            self.client.get(reverse("catalog:course_list")),
-            course.name,
+            self.client.get(self.discipline.get_absolute_url()).status_code, 200
         )
 
-    def test_course_create_requires_login(self):
-        response = self.client.get(reverse("catalog:course_create"))
-        self.assertEqual(response.status_code, HTTPStatus.FOUND)
-        self.assertIn(reverse("users:login"), response.headers["Location"])
+    def test_russian_names_get_readable_urls(self):
+        discipline = Discipline.objects.create(name="Линейная алгебра")
+        self.assertEqual(discipline.slug, "lineynaya-algebra")
 
-    def test_student_cannot_create_or_edit_course(self):
+    def test_material_tree_sorts_numbered_titles_naturally(self):
+        for title in ("Лекция 10", "Лекция 2", "Лекция 1"):
+            Material.objects.create(
+                discipline=self.discipline,
+                title=title,
+                semester=1,
+                folder="Лекции",
+            )
+        response = self.client.get(self.discipline.get_absolute_url())
+        titles = [
+            material.title
+            for material in response.context["material_tree"][0]["folders"][0][
+                "materials"
+            ]
+        ]
+        self.assertEqual(titles, ["Лекция 1", "Лекция 2", "Лекция 10"])
+
+    def test_any_teacher_can_add_material_with_optional_numeric_semester(self):
+        self.client.force_login(self.teacher)
+        upload_page = self.client.get(
+            reverse("catalog:material_upload", kwargs={"slug": "subject"})
+        )
+        self.assertContains(upload_page, "Перетащите файл сюда")
+        self.assertContains(upload_page, 'type="number"')
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                for teacher, semester, title in (
+                    (self.teacher, "2", "Лекция"),
+                    (self.other_teacher, "", "Общий файл"),
+                ):
+                    self.client.force_login(teacher)
+                    with patch("catalog.views.upload_material_to_gitea"):
+                        response = self.client.post(
+                            reverse(
+                                "catalog:material_upload",
+                                kwargs={"slug": self.discipline.slug},
+                            ),
+                            {
+                                "title": title,
+                                "semester": semester,
+                                "folder": "Лекции" if semester else "",
+                                "current_version": "v1.0.0",
+                                "file": SimpleUploadedFile(
+                                    f"{title}.txt", title.encode()
+                                ),
+                            },
+                        )
+                    self.assertEqual(response.status_code, 302)
+                self.assertEqual(
+                    list(
+                        Material.objects.order_by("title").values_list(
+                            "semester", flat=True
+                        )
+                    ),
+                    [2, None],
+                )
+                first_material = Material.objects.get(title="Лекция")
+                self.assertEqual(first_material.created_by, self.teacher)
+                self.assertEqual(first_material.latest_version.created_by, self.teacher)
+                self.assertContains(
+                    self.client.get(first_material.get_absolute_url()),
+                    "Добавил: Муханов С. А.",
+                )
+                with patch("catalog.views.upload_material_to_gitea"):
+                    self.client.post(
+                        reverse(
+                            "catalog:material_version_create",
+                            kwargs={
+                                "slug": self.discipline.slug,
+                                "material_slug": first_material.slug,
+                            },
+                        ),
+                        {
+                            "version": "v1.0.1",
+                            "file": SimpleUploadedFile("new.txt", b"new"),
+                        },
+                    )
+                self.assertEqual(
+                    first_material.versions.get(version="v1.0.1").created_by,
+                    self.other_teacher,
+                )
+                detail_page = self.client.get(first_material.get_absolute_url())
+                self.assertContains(detail_page, "Изменил: Петров П. И.")
+                self.assertContains(detail_page, "Петров П. И.")
+                self.assertNotContains(detail_page, "Добавил версию:")
+                self.assertContains(detail_page, 'data-copy-link="material-permalink"')
+                self.assertContains(detail_page, "Добавлена:")
+                self.assertContains(detail_page, "Изменена:")
+                self.assertContains(detail_page, 'data-copy-url="/catalog/')
+                self.assertContains(detail_page, "Скопировать ссылку")
+                self.assertContains(detail_page, 'aria-hidden="true"')
+                page = self.client.get(self.discipline.get_absolute_url())
+                self.assertContains(page, "Семестр 2")
+                self.assertContains(page, "Общие материалы")
+                self.assertContains(page, "Лекции")
+                self.assertContains(page, "Петров П. И.")
+
+    def test_semester_rejects_text_and_student_cannot_upload(self):
+        self.client.force_login(self.teacher)
+        response = self.client.post(
+            reverse("catalog:material_upload", kwargs={"slug": "subject"}),
+            {"title": "Bad", "semester": "осень", "current_version": "v1.0.0"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Material.objects.count(), 0)
         self.client.force_login(self.student)
         self.assertEqual(
-            self.client.get(reverse("catalog:course_create")).status_code,
-            HTTPStatus.FORBIDDEN,
-        )
-        self.assertEqual(
             self.client.get(
-                reverse("catalog:course_edit", kwargs={"slug": self.course.slug})
+                reverse("catalog:material_upload", kwargs={"slug": "subject"})
             ).status_code,
-            HTTPStatus.FORBIDDEN,
+            403,
         )
 
-    def test_other_teacher_cannot_edit_foreign_course(self):
-        self.client.force_login(self.other_teacher)
-        response = self.client.get(
-            reverse("catalog:course_edit", kwargs={"slug": self.course.slug})
-        )
-        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
-
-    def test_owner_teacher_can_edit_course(self):
+    def test_uploaded_text_and_tags_are_searchable(self):
         self.client.force_login(self.teacher)
-        url = reverse("catalog:course_edit", kwargs={"slug": self.course.slug})
-        self.assertEqual(self.client.get(url).status_code, HTTPStatus.OK)
-        response = self.client.post(
-            url,
-            data={
-                "name": "Введение в Python 3.12",
-                "slug": self.course.slug,
-                "discipline": self.discipline.id,
-                "semester": "",
-                "description": "Обновленное описание",
-                "is_published": True,
-            },
-        )
-        self.assertEqual(response.status_code, HTTPStatus.FOUND)
-        self.course.refresh_from_db()
-        self.assertEqual(self.course.name, "Введение в Python 3.12")
-        self.assertIsNone(self.course.semester)
-
-    @patch("catalog.views.upload_material_to_gitea", return_value={})
-    def test_material_upload_versions_and_permanent_link(self, mock_upload):
-        with tempfile.TemporaryDirectory() as tmp_media:
-            with override_settings(MEDIA_ROOT=tmp_media):
-                self.client.force_login(self.teacher)
-                upload_url = reverse(
-                    "catalog:material_upload",
-                    kwargs={"slug": self.course.slug},
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                with patch("catalog.views.upload_material_to_gitea"):
+                    response = self.client.post(
+                        reverse("catalog:material_upload", kwargs={"slug": "subject"}),
+                        {
+                            "title": "Конспект",
+                            "semester": "1",
+                            "folder": "Лекции",
+                            "tags_text": "пределы, практика",
+                            "current_version": "v1.0.0",
+                            "file": SimpleUploadedFile(
+                                "notes.txt", "Исследование производной".encode()
+                            ),
+                        },
+                    )
+                self.assertEqual(response.status_code, 302)
+                material = Material.objects.get(title="Конспект")
+                self.assertIn("производной", material.search_text)
+                self.assertEqual(material.tags.count(), 2)
+                self.assertContains(
+                    self.client.get(reverse("catalog:search"), {"q": "производная"}),
+                    "Конспект",
                 )
-                file_v1 = SimpleUploadedFile(
-                    "lecture1.txt", b"Version 1 content", content_type="text/plain"
-                )
-                response = self.client.post(
-                    upload_url,
-                    data={
-                        "title": "Лекция 1",
-                        "slug": "lecture-1",
-                        "description": "Введение",
-                        "file": file_v1,
-                        "release_version": "v1.0",
-                        "changelog": "Первая редакция",
-                    },
-                )
-                self.assertEqual(response.status_code, HTTPStatus.FOUND)
-                material = Material.objects.get(course=self.course, slug="lecture-1")
-                self.assertEqual(material.extension, "TXT")
-                self.assertEqual(material.versions.count(), 1)
-                latest_url = material.get_latest_download_url()
-
-                resp_v1 = self.client.get(latest_url)
-                self.assertEqual(resp_v1.status_code, HTTPStatus.OK)
-                content_v1 = b"".join(resp_v1.streaming_content)
-                self.assertEqual(content_v1, b"Version 1 content")
-
-                new_ver_url = reverse(
-                    "catalog:material_version_create",
-                    kwargs={
-                        "slug": self.course.slug,
-                        "material_slug": material.slug,
-                    },
-                )
-                file_v2 = SimpleUploadedFile(
-                    "lecture1_v2.txt",
-                    b"Version 2 updated",
-                    content_type="text/plain",
-                )
-                resp_create_v2 = self.client.post(
-                    new_ver_url,
-                    data={
-                        "version": "v2.0",
-                        "file": file_v2,
-                        "changelog": "Исправлены опечатки",
-                    },
-                )
-                self.assertEqual(resp_create_v2.status_code, HTTPStatus.FOUND)
-                self.assertEqual(material.versions.count(), 2)
-                self.assertEqual(material.current_version_label, "v2.0")
-
-                resp_latest = self.client.get(latest_url)
-                self.assertEqual(resp_latest.status_code, HTTPStatus.OK)
-                self.assertEqual(
-                    b"".join(resp_latest.streaming_content),
-                    b"Version 2 updated",
+                self.assertContains(
+                    self.client.get(reverse("catalog:search"), {"q": "пределы"}),
+                    "Конспект",
                 )
 
-                old_ver_url = reverse(
+    def test_pdf_opens_inline(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                material = Material.objects.create(
+                    discipline=self.discipline, title="Методичка"
+                )
+                MaterialVersion.objects.create(
+                    material=material,
+                    version="v1.0.0",
+                    file=SimpleUploadedFile(
+                        "guide.pdf", b"%PDF-1.4\n%%EOF", content_type="application/pdf"
+                    ),
+                )
+                response = self.client.get(
+                    reverse(
+                        "catalog:material_preview",
+                        kwargs={"slug": "subject", "material_slug": material.slug},
+                    )
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response["Content-Type"], "application/pdf")
+                self.assertNotIn("attachment", response["Content-Disposition"])
+                historical_url = reverse(
                     "catalog:material_version_download",
                     kwargs={
-                        "slug": self.course.slug,
+                        "slug": "subject",
                         "material_slug": material.slug,
-                        "version": "v1.0",
+                        "version": "v1.0.0",
                     },
                 )
-                resp_old = self.client.get(old_ver_url)
-                self.assertEqual(resp_old.status_code, HTTPStatus.OK)
-                self.assertEqual(
-                    b"".join(resp_old.streaming_content), b"Version 1 content"
+                self.assertNotIn(
+                    "attachment",
+                    self.client.get(historical_url)["Content-Disposition"],
+                )
+                self.assertIn(
+                    "attachment",
+                    self.client.get(f"{historical_url}?download=1")[
+                        "Content-Disposition"
+                    ],
                 )
 
-                self.client.force_login(self.student)
-                self.assertEqual(
-                    self.client.get(new_ver_url).status_code,
-                    HTTPStatus.FORBIDDEN,
+    def test_old_version_download_uses_its_own_file(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                material = Material.objects.create(
+                    discipline=self.discipline, title="Методичка"
                 )
+                first = MaterialVersion.objects.create(
+                    material=material,
+                    version="v1.0.0",
+                    file=SimpleUploadedFile("first.txt", b"first"),
+                )
+                MaterialVersion.objects.create(
+                    material=material,
+                    version="v1.0.1",
+                    file=SimpleUploadedFile("second.txt", b"second"),
+                )
+                response = self.client.get(
+                    reverse(
+                        "catalog:material_version_download",
+                        kwargs={
+                            "slug": "subject",
+                            "material_slug": material.slug,
+                            "version": first.version,
+                        },
+                    )
+                )
+                self.assertEqual(b"".join(response.streaming_content), b"first")
 
-                self.client.force_login(self.teacher)
-                detail_resp = self.client.get(material.get_absolute_url())
-                self.assertEqual(detail_resp.status_code, HTTPStatus.OK)
-                self.assertTemplateUsed(detail_resp, "catalog/material_detail.html")
-                self.assertContains(detail_resp, latest_url)
-
-                delete_url = reverse(
-                    "catalog:material_delete",
-                    kwargs={"slug": self.course.slug, "pk": material.pk},
-                )
-                self.assertEqual(
-                    self.client.post(delete_url).status_code, HTTPStatus.FOUND
-                )
-                self.assertFalse(Material.objects.filter(pk=material.pk).exists())
-                self.assertFalse(
-                    MaterialVersion.objects.filter(material_id=material.pk).exists()
-                )
-
-    def test_course_list_filter_by_discipline_and_sort(self):
-        other_disc = Discipline.objects.create(name="Базы данных", code="DB101")
-        Course.objects.create(
-            name="SQL на практике",
-            slug="sql-practice",
-            discipline=other_disc,
-            semester=self.semester,
-            teacher=self.teacher,
-            is_published=True,
+    @patch("catalog.views.get_gitea_client")
+    def test_git_only_lfs_pdf_uses_media_endpoint(self, client_factory):
+        self.discipline.git_repository_url = "http://localhost:3000/oer/subject"
+        self.discipline.save(update_fields=["git_repository_url"])
+        material = Material.objects.create(
+            discipline=self.discipline, title="Методичка"
         )
-        response = self.client.get(
-            reverse("catalog:course_list"),
-            {"discipline": self.discipline.id, "sort": "name"},
+        MaterialVersion.objects.create(
+            material=material,
+            version="v1.0.0",
+            file_path="sem1/guide.pdf",
+            commit_sha="abc123",
         )
-        self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertContains(response, self.course.name)
-        self.assertNotContains(response, "SQL на практике")
-
-    def test_search_courses_and_materials(self):
-        Material.objects.create(
-            course=self.course,
-            title="Конспект по генераторам",
-            description="Итераторы и yield",
-            release_version="v1.0.0",
+        client_factory.return_value.get_media_bytes.return_value = b"%PDF-1.7"
+        url = reverse(
+            "catalog:material_version_download",
+            kwargs={
+                "slug": "subject",
+                "material_slug": material.slug,
+                "version": "v1.0.0",
+            },
         )
-        response = self.client.get(reverse("catalog:search"), {"q": "генераторам"})
-        self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertTemplateUsed(response, "catalog/search.html")
-        self.assertContains(response, "Конспект по генераторам")
-
-        response_course = self.client.get(reverse("catalog:search"), {"q": "Python"})
-        self.assertContains(response_course, self.course.name)
-
-        empty_response = self.client.get(
-            reverse("catalog:search"), {"q": "несуществующийзапрос"}
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"%PDF-1.7")
+        client_factory.return_value.get_media_bytes.assert_called_once_with(
+            get_org_name(), "subject", "sem1/guide.pdf", ref="abc123"
         )
-        self.assertNotContains(empty_response, self.course.name)
 
-    def test_seed_pilot_command_is_idempotent(self):
-        call_command("seed_pilot")
-        call_command("seed_pilot")
-        self.assertTrue(Course.objects.filter(slug="python-basics").exists())
-        self.assertTrue(Course.objects.filter(slug="databases-sql").exists())
+    def test_draft_hidden_from_student(self):
+        self.discipline.is_published = False
+        self.discipline.save()
+        self.client.force_login(self.student)
         self.assertEqual(
-            Course.objects.filter(slug__in=["python-basics", "databases-sql"]).count(),
-            2,
+            self.client.get(self.discipline.get_absolute_url()).status_code, 404
         )
+
+    @patch("catalog.views.get_gitea_client")
+    def test_only_admin_can_delete_discipline_and_its_repo(self, client_factory):
+        self.discipline.git_repository_url = (
+            f"http://localhost:3000/{get_org_name()}/original-subject"
+        )
+        self.discipline.save(update_fields=["git_repository_url"])
+        delete_url = reverse(
+            "catalog:discipline_delete", kwargs={"slug": self.discipline.slug}
+        )
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(delete_url).status_code, 403)
+        self.assertNotContains(
+            self.client.get(self.discipline.get_absolute_url()),
+            "Удалить дисциплину",
+        )
+        admin = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="pass12345"
+        )
+        self.client.force_login(admin)
+        self.assertContains(
+            self.client.get(self.discipline.get_absolute_url()), "Удалить дисциплину"
+        )
+        self.assertContains(
+            self.client.get(self.discipline.get_absolute_url()), "Админка"
+        )
+        self.assertRedirects(
+            self.client.post(delete_url), reverse("catalog:discipline_list")
+        )
+        self.assertFalse(Discipline.objects.filter(pk=self.discipline.pk).exists())
+        client_factory.return_value.delete_repo.assert_called_once_with(
+            get_org_name(), "original-subject"
+        )
+
+    @patch("catalog.views.get_gitea_client")
+    def test_gitea_error_keeps_discipline(self, client_factory):
+        self.discipline.git_repository_url = (
+            f"http://localhost:3000/{get_org_name()}/subject"
+        )
+        self.discipline.save(update_fields=["git_repository_url"])
+        client_factory.return_value.delete_repo.side_effect = GiteaAPIError(
+            "Unavailable", status_code=503
+        )
+        admin = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="pass12345"
+        )
+        self.client.force_login(admin)
+        response = self.client.post(
+            reverse("catalog:discipline_delete", kwargs={"slug": "subject"})
+        )
+        self.assertRedirects(response, self.discipline.get_absolute_url())
+        self.assertTrue(Discipline.objects.filter(pk=self.discipline.pk).exists())
+
+    def test_deleting_discipline_removes_local_files(self):
+        admin = User.objects.create_superuser(
+            username="admin", email="admin@example.com", password="pass12345"
+        )
+        self.client.force_login(admin)
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                material = Material.objects.create(
+                    discipline=self.discipline,
+                    title="Лекция",
+                    file=SimpleUploadedFile("lecture.txt", b"one"),
+                )
+                version = MaterialVersion.objects.create(
+                    material=material,
+                    version="v1.0.0",
+                    file=material.file,
+                )
+                stored_file = material.file.path
+                self.assertEqual(stored_file, version.file.path)
+                self.assertTrue(material.file.storage.exists(material.file.name))
+                response = self.client.post(
+                    reverse("catalog:discipline_delete", kwargs={"slug": "subject"})
+                )
+                self.assertEqual(response.status_code, 302)
+                self.assertFalse(material.file.storage.exists(material.file.name))

@@ -8,12 +8,12 @@
                 <h1 class="h5 mb-0 text-danger">Удаление материала</h1>
             </div>
             <div class="card-body">
-                <p>Вы действительно хотите удалить материал <strong>{{ object.title }}</strong> из курса <strong>{{ course.name }}</strong>?</p>
+                <p>Вы действительно хотите удалить материал <strong>{{ object.title }}</strong> из дисциплины <strong>{{ discipline.name }}</strong>?</p>
                 <form method="post">
                     {% csrf_token %}
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn btn-danger">Удалить</button>
-                        <a href="{{ course.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
+                        <a href="{{ discipline.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
                     </div>
                 </form>
             </div>

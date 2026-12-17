@@ -1,14 +1,16 @@
 from django.urls import path
 
 from catalog.views import (
-    CourseCreateView,
-    CourseDetailView,
-    CourseListView,
-    CourseUpdateView,
+    DisciplineCreateView,
+    DisciplineDeleteView,
+    DisciplineDetailView,
+    DisciplineListView,
+    DisciplineUpdateView,
     MaterialCreateView,
     MaterialDeleteView,
     MaterialDetailView,
     MaterialLatestDownloadView,
+    MaterialPreviewView,
     MaterialVersionCreateView,
     MaterialVersionDownloadView,
     SearchView,
@@ -17,11 +19,14 @@ from catalog.views import (
 app_name = "catalog"
 
 urlpatterns = [
-    path("", CourseListView.as_view(), name="course_list"),
+    path("", DisciplineListView.as_view(), name="discipline_list"),
     path("search/", SearchView.as_view(), name="search"),
-    path("create/", CourseCreateView.as_view(), name="course_create"),
-    path("<slug:slug>/", CourseDetailView.as_view(), name="course_detail"),
-    path("<slug:slug>/edit/", CourseUpdateView.as_view(), name="course_edit"),
+    path("create/", DisciplineCreateView.as_view(), name="discipline_create"),
+    path("<slug:slug>/", DisciplineDetailView.as_view(), name="discipline_detail"),
+    path("<slug:slug>/edit/", DisciplineUpdateView.as_view(), name="discipline_edit"),
+    path(
+        "<slug:slug>/delete/", DisciplineDeleteView.as_view(), name="discipline_delete"
+    ),
     path(
         "<slug:slug>/materials/upload/",
         MaterialCreateView.as_view(),
@@ -36,6 +41,11 @@ urlpatterns = [
         "<slug:slug>/materials/<slug:material_slug>/latest/",
         MaterialLatestDownloadView.as_view(),
         name="material_latest",
+    ),
+    path(
+        "<slug:slug>/materials/<slug:material_slug>/preview/",
+        MaterialPreviewView.as_view(),
+        name="material_preview",
     ),
     path(
         "<slug:slug>/materials/<slug:material_slug>/versions/new/",

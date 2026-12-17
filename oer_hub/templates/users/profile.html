@@ -1,43 +1,14 @@
 {% extends "base.html" %}
-
 {% block content %}
-<div class="row g-4">
-    <div class="col-lg-4">
-        <div class="card shadow-sm">
-            <div class="card-header bg-white fw-semibold">Профиль пользователя</div>
-            <div class="card-body">
-                <h2 class="h5 mb-2">{{ user.username }}</h2>
-                <p class="mb-2"><span class="badge text-bg-primary">{{ user.profile.get_role_display }}</span></p>
-                <dl class="small mb-0">
-                    <dt class="text-muted">Электронная почта</dt>
-                    <dd>{{ user.email }}</dd>
-                    <dt class="text-muted">Кафедра</dt>
-                    <dd>{{ user.profile.department|default:"Не указана" }}</dd>
-                    <dt class="text-muted">Git логин</dt>
-                    <dd>{{ user.profile.git_username|default:"Не привязан" }}</dd>
-                    {% if user.profile.bio %}
-                        <dt class="text-muted">О себе</dt>
-                        <dd class="mb-0">{{ user.profile.bio }}</dd>
-                    {% endif %}
-                </dl>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-8">
-        <div class="card shadow-sm">
-            <div class="card-header bg-white fw-semibold">Редактирование профиля</div>
-            <div class="card-body">
-                <form method="post">
-                    {% csrf_token %}
-                    <h3 class="h6 text-muted mb-3">Учетная запись</h3>
-                    {% include "includes/form.html" with form=user_form %}
-                    <hr>
-                    <h3 class="h6 text-muted mb-3">Профиль кафедры</h3>
-                    {% include "includes/form.html" with form=profile_form %}
-                    <button type="submit" class="btn btn-primary">Сохранить изменения</button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
+<div class="row justify-content-center"><div class="col-lg-7">
+    <div class="card shadow-sm"><div class="card-body p-4">
+        <h1 class="h3 mb-3">Профиль преподавателя</h1>
+        <p class="mb-1"><strong>{{ user.last_name }} {{ user.first_name }} {{ user.middle_name }}</strong></p>
+        <p class="text-muted mb-3">Кафедра высшей математики 3</p>
+        <dl class="row mb-0">
+            <dt class="col-sm-4">Почта</dt><dd class="col-sm-8">{{ user.email }}</dd>
+            <dt class="col-sm-4">Логин сайта и Git</dt><dd class="col-sm-8">{{ user.username }}</dd>
+        </dl>
+    </div></div>
+</div></div>
 {% endblock %}

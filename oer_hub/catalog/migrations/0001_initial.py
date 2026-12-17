@@ -1,3 +1,5 @@
+import django.db.models.deletion
+from django.conf import settings
 from django.db import migrations, models
 
 
@@ -5,65 +7,11 @@ class Migration(migrations.Migration):
 
     initial = True
 
-    dependencies = []
+    dependencies = [
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    ]
 
     operations = [
-        migrations.CreateModel(
-            name="Course",
-            fields=[
-                (
-                    "id",
-                    models.BigAutoField(
-                        auto_created=True,
-                        primary_key=True,
-                        serialize=False,
-                        verbose_name="ID",
-                    ),
-                ),
-                (
-                    "created_at",
-                    models.DateTimeField(
-                        auto_now_add=True, verbose_name="дата создания"
-                    ),
-                ),
-                (
-                    "updated_at",
-                    models.DateTimeField(auto_now=True, verbose_name="дата обновления"),
-                ),
-                ("name", models.CharField(max_length=255, verbose_name="название")),
-                (
-                    "slug",
-                    models.SlugField(
-                        max_length=100, unique=True, verbose_name="идентификатор (slug)"
-                    ),
-                ),
-                (
-                    "description",
-                    models.TextField(blank=True, verbose_name="описание курса"),
-                ),
-                (
-                    "is_published",
-                    models.BooleanField(default=True, verbose_name="опубликован"),
-                ),
-                (
-                    "git_repository_url",
-                    models.URLField(
-                        blank=True, verbose_name="ссылка на репозиторий Git"
-                    ),
-                ),
-                (
-                    "git_clone_url",
-                    models.CharField(
-                        blank=True, max_length=500, verbose_name="URL клонирования Git"
-                    ),
-                ),
-            ],
-            options={
-                "verbose_name": "курс",
-                "verbose_name_plural": "курсы",
-                "ordering": ["semester", "name"],
-            },
-        ),
         migrations.CreateModel(
             name="Discipline",
             fields=[
@@ -87,13 +35,24 @@ class Migration(migrations.Migration):
                     models.DateTimeField(auto_now=True, verbose_name="дата обновления"),
                 ),
                 ("name", models.CharField(max_length=255, verbose_name="название")),
+                ("slug", models.SlugField(blank=True, max_length=100, unique=True)),
+                ("description", models.TextField(blank=True, verbose_name="описание")),
                 (
-                    "code",
-                    models.CharField(
-                        blank=True, max_length=50, verbose_name="код дисциплины"
+                    "is_published",
+                    models.BooleanField(default=True, verbose_name="опубликована"),
+                ),
+                (
+                    "git_repository_url",
+                    models.URLField(
+                        blank=True, verbose_name="ссылка на репозиторий Git"
                     ),
                 ),
-                ("description", models.TextField(blank=True, verbose_name="описание")),
+                (
+                    "git_clone_url",
+                    models.CharField(
+                        blank=True, max_length=500, verbose_name="URL клонирования Git"
+                    ),
+                ),
             ],
             options={
                 "verbose_name": "дисциплина",
@@ -127,6 +86,26 @@ class Migration(migrations.Migration):
                     "title",
                     models.CharField(max_length=255, verbose_name="название материала"),
                 ),
+                (
+                    "slug",
+                    models.SlugField(
+                        blank=True,
+                        max_length=120,
+                        verbose_name="постоянный идентификатор",
+                    ),
+                ),
+                (
+                    "semester",
+                    models.PositiveSmallIntegerField(
+                        blank=True, null=True, verbose_name="номер семестра"
+                    ),
+                ),
+                (
+                    "folder",
+                    models.CharField(
+                        blank=True, max_length=255, verbose_name="папка внутри семестра"
+                    ),
+                ),
                 ("description", models.TextField(blank=True, verbose_name="описание")),
                 (
                     "file",
@@ -137,20 +116,52 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
-                    "release_version",
+                    "file_path",
                     models.CharField(
-                        default="v1.0.0", max_length=50, verbose_name="версия релиза"
+                        blank=True, max_length=500, verbose_name="путь в Git"
+                    ),
+                ),
+                (
+                    "file_size",
+                    models.PositiveBigIntegerField(
+                        default=0, verbose_name="размер файла"
+                    ),
+                ),
+                (
+                    "current_version",
+                    models.CharField(
+                        default="v1.0.0", max_length=50, verbose_name="текущая версия"
+                    ),
+                ),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.SET_NULL,
+                        related_name="created_materials",
+                        to=settings.AUTH_USER_MODEL,
+                        verbose_name="автор загрузки",
+                    ),
+                ),
+                (
+                    "discipline",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="materials",
+                        to="catalog.discipline",
+                        verbose_name="дисциплина",
                     ),
                 ),
             ],
             options={
                 "verbose_name": "материал",
                 "verbose_name_plural": "материалы",
-                "ordering": ["-created_at"],
+                "ordering": ["semester", "folder", "title"],
             },
         ),
         migrations.CreateModel(
-            name="Semester",
+            name="MaterialVersion",
             fields=[
                 (
                     "id",
@@ -171,22 +182,62 @@ class Migration(migrations.Migration):
                     "updated_at",
                     models.DateTimeField(auto_now=True, verbose_name="дата обновления"),
                 ),
-                ("name", models.CharField(max_length=255, verbose_name="название")),
+                ("version", models.CharField(max_length=50, verbose_name="версия")),
                 (
-                    "number",
-                    models.PositiveSmallIntegerField(
-                        unique=True, verbose_name="номер семестра"
+                    "file",
+                    models.FileField(
+                        blank=True,
+                        upload_to="materials/%Y/%m/",
+                        verbose_name="файл версии",
                     ),
                 ),
                 (
-                    "is_active",
-                    models.BooleanField(default=True, verbose_name="активен"),
+                    "file_path",
+                    models.CharField(
+                        blank=True, max_length=500, verbose_name="путь в Git"
+                    ),
+                ),
+                (
+                    "file_size",
+                    models.PositiveBigIntegerField(
+                        default=0, verbose_name="размер файла"
+                    ),
+                ),
+                (
+                    "changelog",
+                    models.TextField(blank=True, verbose_name="описание изменений"),
+                ),
+                (
+                    "commit_sha",
+                    models.CharField(
+                        blank=True, max_length=64, verbose_name="хэш коммита"
+                    ),
+                ),
+                (
+                    "material",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="versions",
+                        to="catalog.material",
+                    ),
                 ),
             ],
             options={
-                "verbose_name": "семестр",
-                "verbose_name_plural": "семестры",
-                "ordering": ["number"],
+                "verbose_name": "версия материала",
+                "verbose_name_plural": "версии материалов",
+                "ordering": ["-created_at", "-id"],
             },
+        ),
+        migrations.AddConstraint(
+            model_name="material",
+            constraint=models.UniqueConstraint(
+                fields=("discipline", "slug"), name="unique_discipline_material_slug"
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="materialversion",
+            constraint=models.UniqueConstraint(
+                fields=("material", "version"), name="unique_material_version"
+            ),
         ),
     ]

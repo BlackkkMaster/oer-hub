@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-7 col-lg-6">
+    <div class="card shadow-sm"><div class="card-body p-4">
+        <h1 class="h4">Выход завершён не полностью</h1>
+        <p>Вы вышли с сайта, но сессию Gitea завершить не удалось. На этом устройстве Git может оставаться доступным без пароля.</p>
+        <p>Откройте Gitea и выйдите через меню профиля.</p>
+        <a class="btn btn-primary" href="{{ gitea_url }}">Открыть Gitea</a>
+    </div></div>
+</div></div>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="{% url 'catalog:discipline_list' %}">Дисциплины</a></li><li class="breadcrumb-item active">{{ discipline.name }}</li></ol></nav>
+<div class="card shadow-sm mb-4"><div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between gap-3">
+        <div><h1 class="h2 mb-2">{{ discipline.name }}</h1>{% if not discipline.is_published %}<span class="badge text-bg-warning">Черновик</span>{% endif %}</div>
+        {% if can_edit %}<div class="d-flex gap-2"><a href="{% url 'catalog:material_upload' discipline.slug %}" class="btn btn-primary">Добавить материал</a><a href="{% url 'catalog:discipline_edit' discipline.slug %}" class="btn btn-outline-secondary">Редактировать</a>{% if can_delete %}<a href="{% url 'catalog:discipline_delete' discipline.slug %}" class="btn btn-outline-danger">Удалить дисциплину</a>{% endif %}</div>{% endif %}
+    </div>
+    {% if discipline.description %}<p class="mt-3 mb-0">{{ discipline.description|linebreaksbr }}</p>{% endif %}
+    {% if discipline.git_repository_url %}
+    <div class="mt-3">
+        <label for="discipline-git-link" class="form-label small text-muted mb-1">Ссылка на Git-репозиторий</label>
+        <div class="input-group">
+            <input id="discipline-git-link" class="form-control" type="text" value="{{ discipline.git_repository_url }}" readonly aria-label="Ссылка на Git-репозиторий">
+            <button class="btn btn-outline-primary d-inline-flex align-items-center gap-2" type="button" data-copy-link="discipline-git-link">{% include "includes/icons/copy.svg" %}Скопировать</button>
+            <a href="{{ discipline.git_repository_url }}" class="btn btn-outline-secondary" target="_blank" rel="noopener">Открыть Git</a>
+        </div>
+        <div id="discipline-git-link-status" class="small mt-1" role="status" aria-live="polite"></div>
+    </div>
+    {% endif %}
+</div></div>
+<div class="d-flex align-items-center gap-2 mb-3"><h2 class="h4 mb-0">Материалы</h2><span class="badge text-bg-secondary">{{ material_count }}</span></div>
+{% for group in material_tree %}
+<details class="card shadow-sm mb-3" open>
+    <summary class="card-header bg-white d-flex justify-content-between align-items-center fw-semibold" style="cursor:pointer">
+        <span>{% if group.number %}Семестр {{ group.number }}{% else %}Общие материалы{% endif %}</span><span class="badge text-bg-light border">{{ group.count }}</span>
+    </summary>
+    <div class="card-body">
+        {% for folder in group.folders %}
+            {% if folder.name %}<h3 class="h6 text-muted mt-2 mb-2">{{ folder.name }}</h3>{% endif %}
+            <div class="list-group mb-3">
+            {% for material in folder.materials %}
+                <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div><a href="{{ material.get_absolute_url }}" class="fw-semibold text-decoration-none">{{ material.title }}</a>{% with latest=material.latest_version %}<div class="small text-muted">{{ material.extension|default:"Файл" }} · {{ material.current_version_label }} · {{ material.file_size_display }}{% if latest.created_by %} · {{ latest.created_by.display_name_short }}{% endif %}</div>{% endwith %}</div>
+                    <div class="d-flex gap-2">{% if material.extension == "PDF" %}<a href="{% url 'catalog:material_preview' discipline.slug material.slug %}" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">Открыть PDF</a>{% else %}<a href="{{ material.get_latest_download_url }}" class="btn btn-outline-primary btn-sm">Скачать</a>{% endif %}{% if can_edit %}<a href="{% url 'catalog:material_version_create' discipline.slug material.slug %}" class="btn btn-outline-secondary btn-sm">Новая версия</a>{% endif %}</div>
+                </div>
+            {% endfor %}
+            </div>
+        {% endfor %}
+    </div>
+</details>
+{% empty %}
+<div class="alert alert-secondary">Материалов пока нет.</div>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+{% load static %}
+<script src="{% static 'js/copy_link.js' %}"></script>
+{% endblock %}

@@ -49,27 +49,3 @@ class TeacherRequiredMixin(RoleRequiredMixin):
 
 class AdminRequiredMixin(RoleRequiredMixin):
     allowed_roles = ("admin",)
-
-
-class CourseOwnerRequiredMixin(AccessMixin):
-    def get_course(self):
-        if hasattr(self, "course") and self.course is not None:
-            return self.course
-        obj = self.get_object()
-        return getattr(obj, "course", obj)
-
-    def dispatch(self, request, *args, **kwargs):
-        if not request.user.is_authenticated:
-            return self.handle_no_permission()
-
-        if request.user.is_superuser:
-            return super().dispatch(request, *args, **kwargs)
-
-        profile = getattr(request.user, "profile", None)
-        if profile and profile.role == "admin":
-            return super().dispatch(request, *args, **kwargs)
-
-        course = self.get_course()
-        if course.teacher_id != request.user.id:
-            raise PermissionDenied
-        return super().dispatch(request, *args, **kwargs)

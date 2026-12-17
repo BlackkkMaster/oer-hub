@@ -1,202 +1,182 @@
+import base64
 import hashlib
 import hmac
 import json
-from http import HTTPStatus
-from unittest.mock import patch
+import tempfile
 
-from catalog.models import Course, Discipline, Material, Release, Semester
+from catalog.models import Discipline, Material, MaterialVersion
 from django.contrib.auth import get_user_model
-from django.test import Client, SimpleTestCase, TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from gitea.client import GiteaClient
-from gitea.models import WebhookEvent
-from gitea.services import verify_webhook_signature
-
-User = get_user_model()
-
-
-class GiteaClientTests(SimpleTestCase):
-    def test_client_init_and_urls(self):
-        client = GiteaClient(
-            base_url="http://git.local:3000",
-            token="test-token",
-        )
-        self.assertEqual(client.base_url, "http://git.local:3000")
-        self.assertEqual(client.api_url, "http://git.local:3000/api/v1")
-        self.assertEqual(client.token, "test-token")
-        headers = client._get_headers()
-        self.assertIn("Authorization", headers)
-        self.assertEqual(headers["Authorization"], "token test-token")
-
-    @patch.object(GiteaClient, "_request", return_value={})
-    def test_add_and_remove_collaborator(self, mock_request):
-        client = GiteaClient(
-            base_url="http://git.local:3000",
-            token="test-token",
-        )
-        client.add_repo_collaborator(
-            "department-oer", "python-101", "teacher1", permission="write"
-        )
-        mock_request.assert_called_with(
-            "PUT",
-            "/repos/department-oer/python-101/collaborators/teacher1",
-            json={"permission": "write"},
-        )
-        client.remove_repo_collaborator("department-oer", "python-101", "teacher1")
-        mock_request.assert_called_with(
-            "DELETE",
-            "/repos/department-oer/python-101/collaborators/teacher1",
-        )
-
-    @patch.object(GiteaClient, "_request", return_value={"id": 1})
-    def test_update_user_repo_limit(self, mock_request):
-        client = GiteaClient(
-            base_url="http://git.local:3000",
-            token="test-token",
-        )
-        client.update_user("student1", max_repo_creation=0)
-        mock_request.assert_called_with(
-            "PATCH",
-            "/admin/users/student1",
-            json={"max_repo_creation": 0},
-        )
-
-    def test_verify_webhook_signature(self):
-        body = b'{"ok": true}'
-        secret = "topsecret"
-        sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-        self.assertTrue(verify_webhook_signature(body, sig, secret=secret))
-        self.assertFalse(verify_webhook_signature(body, "bad", secret=secret))
-        self.assertTrue(verify_webhook_signature(body, "", secret=""))
-
-    def test_get_archive_url(self):
-        client = GiteaClient(base_url="http://git.local:3000")
-        url = client.get_archive_url("department-oer", "python-101", "v1.0")
-        self.assertEqual(
-            url,
-            "http://git.local:3000/department-oer/python-101/archive/v1.0.zip",
-        )
+from gitea.services import (
+    is_lfs_pointer,
+    material_git_path,
+    process_push_event,
+    uses_lfs,
+    verify_webhook_signature,
+)
 
 
-class GiteaWebhookTests(TestCase):
+class GiteaTests(TestCase):
     def setUp(self):
-        self.client = Client()
-        self.teacher = User.objects.create_user(
-            username="teacher_hook",
-            email="teacher_hook@test.com",
-            password="testpassword123",
-        )
-        self.semester = Semester.objects.create(name="Семестр 1", number=1)
-        self.discipline = Discipline.objects.create(name="Алгоритмы", code="ALGO101")
-        self.course = Course.objects.create(
-            name="Алгоритмы и структуры данных",
-            slug="algorithms-101",
+        self.discipline = Discipline.objects.create(name="Предмет", slug="subject")
+
+    def test_paths_use_optional_semester(self):
+        material = Material.objects.create(
             discipline=self.discipline,
-            semester=self.semester,
-            teacher=self.teacher,
-            git_repository_url="http://localhost:3000/department-oer/algorithms-101",
+            title="Лекция",
+            slug="lecture",
+            semester=2,
+            folder="Лекции",
+        )
+        material.file.name = "lecture.pdf"
+        self.assertEqual(material_git_path(material), "sem2/Лекции/lecture-lecture.pdf")
+        material.semester = None
+        self.assertEqual(
+            material_git_path(material), "common/Лекции/lecture-lecture.pdf"
         )
 
-    @patch.dict("os.environ", {"GITEA_WEBHOOK_SECRET": "hooksecret"})
-    def test_webhook_rejects_invalid_signature(self):
-        payload = json.dumps({"repository": {"name": self.course.slug}})
-        response = self.client.post(
-            reverse("gitea:webhook"),
-            data=payload,
-            content_type="application/json",
-            HTTP_X_GITEA_EVENT="push",
-            HTTP_X_GITEA_SIGNATURE="invalid",
+    def test_binary_uses_lfs_and_text_stays_diffable(self):
+        self.assertTrue(uses_lfs("sem1/Лекции/lecture.pdf"))
+        self.assertTrue(uses_lfs("common/archive.unknown"))
+        self.assertFalse(uses_lfs("sem1/Лекции/source.tex"))
+        self.assertFalse(uses_lfs(".gitattributes"))
+        content = b"%PDF-1.7"
+        pointer = (
+            "version https://git-lfs.github.com/spec/v1\n"
+            f"oid sha256:{hashlib.sha256(content).hexdigest()}\n"
+            f"size {len(content)}\n"
         )
-        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
-
-    @patch.dict("os.environ", {"GITEA_WEBHOOK_SECRET": "hooksecret"})
-    def test_webhook_release_event_creates_release(self):
-        payload = json.dumps(
-            {
-                "action": "published",
-                "repository": {
-                    "name": self.course.slug,
-                    "full_name": f"department-oer/{self.course.slug}",
-                },
-                "release": {
-                    "tag_name": "v1.0.0",
-                    "name": "Первый релиз",
-                    "body": "Добавлены лекции 1-3",
-                    "prerelease": False,
-                },
-            }
-        ).encode("utf-8")
-        sig = hmac.new(b"hooksecret", payload, hashlib.sha256).hexdigest()
-
-        response = self.client.post(
-            reverse("gitea:webhook"),
-            data=payload,
-            content_type="application/json",
-            HTTP_X_GITEA_EVENT="release",
-            HTTP_X_GITEA_SIGNATURE=sig,
-        )
-        self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertTrue(
-            Release.objects.filter(course=self.course, tag_name="v1.0.0").exists()
+            is_lfs_pointer(
+                {"content": base64.b64encode(pointer.encode()).decode()}, content
+            )
         )
-        self.assertTrue(WebhookEvent.objects.filter(processed=True).exists())
+        self.assertFalse(
+            is_lfs_pointer({"content": base64.b64encode(content).decode()}, content)
+        )
 
-    @patch.dict("os.environ", {"GITEA_WEBHOOK_SECRET": ""})
-    def test_webhook_push_event_creates_material(self):
-        payload = json.dumps(
-            {
-                "ref": "refs/heads/main",
-                "repository": {
-                    "name": self.course.slug,
-                    "full_name": f"department-oer/{self.course.slug}",
-                },
-                "commits": [
-                    {
-                        "message": "Add lecture 1",
-                        "added": ["lectures/lecture_01.pdf"],
-                    }
-                ],
-            }
-        )
-        response = self.client.post(
-            reverse("gitea:webhook"),
-            data=payload,
-            content_type="application/json",
-            HTTP_X_GITEA_EVENT="push",
-        )
-        self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertTrue(
-            Material.objects.filter(
-                course=self.course, file_path="lectures/lecture_01.pdf"
-            ).exists()
-        )
-        material = Material.objects.get(
-            course=self.course, file_path="lectures/lecture_01.pdf"
-        )
-        self.assertEqual(material.versions.count(), 1)
+    def test_root_attributes_are_not_imported_as_material(self):
+        payload = {
+            "repository": {"name": "subject"},
+            "commits": [
+                {
+                    "id": "abc123",
+                    "message": "LFS",
+                    "added": [".gitattributes"],
+                    "modified": [],
+                }
+            ],
+        }
+        self.assertEqual(process_push_event(payload), 0)
+        self.assertFalse(Material.objects.exists())
 
-        modify_payload = json.dumps(
-            {
-                "ref": "refs/heads/main",
-                "repository": {
-                    "name": self.course.slug,
-                    "full_name": f"department-oer/{self.course.slug}",
-                },
-                "commits": [
-                    {
-                        "id": "abcdef1234567890",
-                        "message": "Update lecture 1",
-                        "modified": ["lectures/lecture_01.pdf"],
-                    }
-                ],
-            }
+    def test_lfs_migration_commit_does_not_create_new_version(self):
+        payload = {
+            "repository": {"name": "subject"},
+            "commits": [
+                {
+                    "id": "abc123",
+                    "message": "OER-LFS-MIGRATION: PDF",
+                    "added": [],
+                    "modified": ["sem1/Лекции/file.pdf"],
+                }
+            ],
+        }
+        self.assertEqual(process_push_event(payload), 0)
+        self.assertFalse(Material.objects.exists())
+
+    def test_push_creates_semester_material_and_commit_versions(self):
+        teacher = get_user_model().objects.create_user(
+            username="muhanov.s.a", email="muhanov@mirea.ru"
         )
-        resp = self.client.post(
-            reverse("gitea:webhook"),
-            data=modify_payload,
-            content_type="application/json",
-            HTTP_X_GITEA_EVENT="push",
-        )
-        self.assertEqual(resp.status_code, HTTPStatus.OK)
+        payload = {
+            "repository": {"name": "subject"},
+            "pusher": {"username": teacher.username},
+            "commits": [
+                {
+                    "id": "abc123",
+                    "message": "Первый файл",
+                    "added": ["sem3/Лекции/intro.pdf"],
+                    "modified": [],
+                }
+            ],
+        }
+        self.assertEqual(process_push_event(payload), 1)
+        material = Material.objects.get(discipline=self.discipline)
+        self.assertEqual(material.semester, 3)
+        self.assertEqual(material.folder, "Лекции")
+        self.assertEqual(material.created_by, teacher)
+        self.assertEqual(material.latest_version.created_by, teacher)
+        self.assertEqual(material.latest_version.commit_sha, "abc123")
+        self.assertEqual(process_push_event(payload), 0)
+        payload["commits"][0]["id"] = "def456"
+        payload["commits"][0]["added"] = []
+        payload["commits"][0]["modified"] = ["sem3/Лекции/intro.pdf"]
+        self.assertEqual(process_push_event(payload), 1)
         self.assertEqual(material.versions.count(), 2)
+        self.assertEqual(material.latest_version.version, "v1.0.1")
+        self.assertEqual(material.latest_version.created_by, teacher)
+
+    def test_webhook_signature(self):
+        body = b'{"ok": true}'
+        signature = hmac.new(b"secret", body, hashlib.sha256).hexdigest()
+        self.assertTrue(verify_webhook_signature(body, signature, secret="secret"))
+        self.assertFalse(verify_webhook_signature(body, "bad", secret="secret"))
+
+    def test_web_upload_push_does_not_create_second_version(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                material = Material.objects.create(
+                    discipline=self.discipline,
+                    title="Лекция",
+                    file=SimpleUploadedFile("lecture.txt", b"one"),
+                )
+                version = MaterialVersion.objects.create(
+                    material=material,
+                    version="v1.0.0",
+                    file=material.file,
+                )
+                material.file_path = "sem2/lecture.txt"
+                material.save(update_fields=["file_path"])
+                payload = {
+                    "repository": {"name": "subject"},
+                    "commits": [
+                        {
+                            "id": "abc123",
+                            "message": "Материал: Лекция (v1.0.0)",
+                            "added": [material.file_path],
+                            "modified": [],
+                        }
+                    ],
+                }
+                self.assertEqual(process_push_event(payload), 0)
+                self.assertEqual(material.versions.count(), 1)
+                version.refresh_from_db()
+                self.assertEqual(version.commit_sha, "abc123")
+                payload["commits"][0]["id"] = "def456"
+                self.assertEqual(process_push_event(payload), 0)
+                self.assertEqual(material.versions.count(), 1)
+
+    def test_webhook_accepts_push(self):
+        payload = {
+            "repository": {"name": "subject"},
+            "commits": [
+                {
+                    "id": "abc123",
+                    "message": "Добавлено",
+                    "added": ["common/guide.pdf"],
+                    "modified": [],
+                }
+            ],
+        }
+        response = self.client.post(
+            reverse("gitea:webhook"),
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_GITEA_EVENT="push",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Material.objects.count(), 1)

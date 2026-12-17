@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-7">
+    <div class="card shadow-sm border-danger"><div class="card-body p-4">
+        <h1 class="h4 text-danger">Удалить дисциплину «{{ object.name }}»?</h1>
+        <p>Дисциплина, все её материалы и локальные файлы будут удалены. Связанный Git-репозиторий тоже будет удалён.</p>
+        <form method="post">
+            {% csrf_token %}
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-danger">Удалить дисциплину</button>
+                <a href="{{ object.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
+            </div>
+        </form>
+    </div></div>
+</div></div>
+{% endblock %}
