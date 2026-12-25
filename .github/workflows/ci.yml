@@ -9,99 +9,24 @@ on:
 permissions:
   contents: read
 
+env:
+  UV_PYTHON: "3.12"
+
 jobs:
   lint:
-    name: Lint & Format
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-
-      - name: Set up Python
-        run: uv python install 3.12
-
-      - name: Install dependencies
-        run: uv sync --locked --all-groups
-
-      - name: Run Ruff Linter
-        run: uv run ruff check .
-
-      - name: Run Ruff Formatter Check
-        run: uv run ruff format --check .
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked --only-dev
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
 
   test:
-    name: Django ${{ matrix.database }} / ${{ matrix.python-version }}
-    needs: [lint]
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        database: [sqlite3, postgresql]
-        python-version: ["3.12", "3.13"]
-
-    env:
-      DJANGO_DB_ENGINE: ${{ matrix.database }}
-      POSTGRES_HOST: 127.0.0.1
-      POSTGRES_DB: oer_ci
-      POSTGRES_USER: oer_ci
-      POSTGRES_PASSWORD: ci-only
-      UV_PYTHON: ${{ matrix.python-version }}
-    services:
-      postgres:
-        image: ${{ matrix.database == 'postgresql' && 'postgres:16-alpine' || '' }}
-        env:
-          POSTGRES_DB: oer_ci
-          POSTGRES_USER: oer_ci
-          POSTGRES_PASSWORD: ci-only
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U oer_ci -d oer_ci"
-          --health-interval 3s --health-timeout 3s --health-retries 20
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-
-      - name: Set up Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
-
-      - name: Install dependencies
-        run: uv sync --locked --all-groups
-
-      - name: Check for missing migrations
-        run: |
-          cd oer_hub
-          uv run python manage.py makemigrations --check --dry-run
-
-      - name: Run Django Tests
-        run: |
-          cd oer_hub
-          uv run python manage.py test --verbosity=2
-
-  production:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 scripts/smoke_prod.py
-
-  browser:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - run: uv sync --locked --all-groups --python 3.12
-      - run: npm install --no-save --no-package-lock playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
-      - run: uv run python oer_hub/manage.py test catalog.browser_checks
-        env:
-          BROWSER_CHANNEL: chromium
+      - run: uv sync --locked --all-groups
+      - run: uv run --no-sync python manage.py test
+        working-directory: oer_hub

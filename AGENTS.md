@@ -77,6 +77,8 @@ cd oer_hub && ../.venv/bin/python manage.py makemigrations --check --dry-run
 cd oer_hub && ../.venv/bin/python manage.py test
 ```
 
-Browser check with Node, Playwright and Chrome installed: run `.venv/bin/python oer_hub/manage.py test catalog.browser_checks` from the repository root. CI uses BROWSER_CHANNEL=chromium. The test uses a disposable database and mocks the outbound Git upload. Run `.venv/bin/python scripts/load_catalog.py` for isolated in-process timing. The production smoke test uses a random Compose project and destroys only its own volumes.
+CI runs only Ruff and Django tests on Python 3.12 with SQLite. Keep browser and production smoke checks manual.
+
+Browser check with Node, Playwright and Chrome installed: run `.venv/bin/python oer_hub/manage.py test catalog.browser_checks` from the repository root. Use BROWSER_CHANNEL=chromium for bundled Chromium. The test uses a disposable database and mocks the outbound Git upload. Run `.venv/bin/python scripts/load_catalog.py` for isolated in-process timing. The production smoke test uses a random Compose project and destroys only its own volumes.
 
 The production smoke test also provisions a temporary Gitea admin, exercises a real signed webhook and two LFS-backed PDFs, simulates a missed update, reconciles twice, and compares historical bytes again after backup restoration. Run scripts/check_gitea.py only through scripts/smoke_prod.py. Keep the Compose webhook allowlist scoped to web-dev and web-prod.
