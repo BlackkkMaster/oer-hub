@@ -29,14 +29,14 @@
                     </svg>
                 </button>
                 {% if user.is_authenticated %}
-                    <details class="action-menu">
+                    <details class="action-menu account-menu">
                         <summary>{{ user.display_name_short|default:user.username }}</summary>
                         <div>
-                            <a href="{% url 'users:profile' %}">Профиль</a>
-                            {% if user.is_staff %}<a href="{% url 'admin:index' %}">Админка</a>{% endif %}
+                            <a href="{% url 'users:profile' %}" class="account-profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Профиль</a>
+                            {% if user.can_access_admin %}<a href="{% url 'admin:index' %}" class="account-admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6"/></svg>Админка</a>{% endif %}
                             <form action="{% url 'users:logout' %}" method="post">
                                 {% csrf_token %}
-                                <button type="submit">Выйти</button>
+                                <button type="submit" class="account-exit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H4v18h6M9 12h13m-5-5 5 5-5 5"/></svg>Выйти</button>
                             </form>
                         </div>
                     </details>

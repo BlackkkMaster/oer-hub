@@ -124,6 +124,22 @@
     display:block; width:100%; border:0; border-radius:.45rem; text-decoration:none;
     text-align:left; color:var(--ink); background:transparent; padding:.65rem .8rem;
 }
+.account-menu { --menu-color:var(--accent); }
+.account-menu .account-admin { --menu-color:#7042bc; }
+.account-menu .account-exit { --menu-color:#b52c42; }
+[data-bs-theme="dark"] .account-menu .account-admin { --menu-color:#c5abff; }
+[data-bs-theme="dark"] .account-menu .account-exit { --menu-color:#ff9da8; }
+.account-menu summary, .account-menu :is(button,a) {
+    display:flex; align-items:center; gap:.65rem; color:var(--menu-color);
+}
+.account-menu summary { background:color-mix(in srgb,var(--menu-color) 9%,transparent); }
+.account-menu[open] summary, .account-menu :is(summary,button,a):is(:hover,:focus-visible) {
+    background:color-mix(in srgb,var(--menu-color) 15%,transparent);
+}
+.account-menu svg {
+    width:1.2rem; height:1.2rem; fill:none; stroke:currentColor;
+    stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+}
 .history > summary { display:flex; align-items:center; justify-content:space-between; }
 .hub .history:not([open]) > summary { border:0; border-radius:inherit; }
 .hub details > summary + .discipline-actions { margin-top:.65rem; }

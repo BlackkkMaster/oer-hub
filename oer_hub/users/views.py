@@ -97,18 +97,44 @@ class OAuthCallbackView(View):
             account = client.get_oauth_user(tokens["access_token"])
         except (GiteaAPIError, KeyError):
             return oauth_error(request, "Не удалось завершить вход через Gitea.")
-        user = User.objects.filter(
-            username=account.get("login"), is_active=True
-        ).first()
-        if (
-            not user
-            or user.email.lower() != (account.get("email") or "").lower()
-            or not user.email.lower().endswith("@mirea.ru")
-            or not (user.profile.is_teacher or user.profile.is_admin)
-        ):
-            return oauth_error(request, "Учётная запись преподавателя не найдена.")
+        user = oauth_user(account)
+        if not user:
+            return oauth_error(request, "Эта учётная запись Gitea не связана с сайтом.")
         login(request, user, backend="users.backends.AuthBackend")
+        request.session["gitea_login"] = account["login"]
         return redirect(next_url or "homepage:index")
+
+
+def oauth_user(account):
+    # The bootstrap account has a separate local password and email.
+    linked_id = os.getenv("GITEA_OAUTH_ADMIN_ID", "").strip()
+    username = account.get("login")
+    if linked_id and str(account.get("id")) == linked_id:
+        if (
+            not linked_id.isdecimal()
+            or not username
+            or username != os.getenv("GITEA_ADMIN_USERNAME")
+            or account.get("is_admin") is not True
+        ):
+            return None
+        return User.objects.filter(
+            username=os.getenv("DJANGO_SUPERUSER_USERNAME", "admin"),
+            is_superuser=True,
+            is_staff=True,
+            is_active=True,
+        ).first()
+
+    user = User.objects.filter(
+        username=username, is_active=True, is_superuser=False
+    ).first()
+    if (
+        user
+        and user.email.lower() == (account.get("email") or "").lower()
+        and user.email.lower().endswith("@mirea.ru")
+        and (user.profile.is_teacher or user.profile.is_admin)
+    ):
+        return user
+    return None
 
 
 class AdminLoginView(TitleMixin, LoginView):
@@ -131,8 +157,8 @@ class AdminLoginView(TitleMixin, LoginView):
 
 class UserLogoutView(View):
     def post(self, request):
-        needs_gitea_logout = (
-            request.user.is_authenticated and not request.user.is_superuser
+        needs_gitea_logout = request.user.is_authenticated and (
+            not request.user.is_superuser or request.session.get("gitea_login")
         )
         session_cookie = os.getenv("GITEA_SESSION_COOKIE_NAME", "i_like_gitea")
         remember_cookie = os.getenv("GITEA_REMEMBER_COOKIE_NAME", "gitea_incredible")

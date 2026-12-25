@@ -2,12 +2,19 @@
 {% block content %}
 <div class="row justify-content-center"><div class="col-lg-7">
     <div class="card shadow-sm"><div class="card-body p-4">
-        <h1 class="h3 mb-3">Профиль преподавателя</h1>
+        <h1 class="h3 mb-3">Профиль {% if user.profile.is_admin %}администратора{% else %}преподавателя{% endif %}</h1>
         <p class="mb-1"><strong>{{ user.last_name }} {{ user.first_name }} {{ user.middle_name }}</strong></p>
         <p class="text-muted mb-3">Кафедра высшей математики 3</p>
         <dl class="row mb-0">
             <dt class="col-sm-4">Почта</dt><dd class="col-sm-8">{{ user.email }}</dd>
+            {% if user.is_superuser %}
+            <dt class="col-sm-4">Логин сайта</dt><dd class="col-sm-8">{{ user.username }}</dd>
+            {% if request.session.gitea_login %}
+            <dt class="col-sm-4">Логин Gitea</dt><dd class="col-sm-8">{{ request.session.gitea_login }}</dd>
+            {% endif %}
+            {% else %}
             <dt class="col-sm-4">Логин сайта и Git</dt><dd class="col-sm-8">{{ user.username }}</dd>
+            {% endif %}
         </dl>
     </div></div>
 </div></div>

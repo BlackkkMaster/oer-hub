@@ -53,6 +53,17 @@ class User(AbstractUser):
         return self.username
 
     @property
+    def can_access_admin(self):
+        return (
+            self.is_active
+            and self.is_staff
+            and (
+                self.is_superuser
+                or getattr(getattr(self, "profile", None), "is_admin", False)
+            )
+        )
+
+    @property
     def display_name_short(self):
         if not self.last_name or not self.first_name:
             return self.username

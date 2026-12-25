@@ -2,8 +2,10 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
+from users.views import UserLogoutView
 
 urlpatterns = [
+    path("admin/logout/", UserLogoutView.as_view()),
     path("admin/", admin.site.urls),
     path("", include("homepage.urls")),
     path("catalog/", include("catalog.urls")),
