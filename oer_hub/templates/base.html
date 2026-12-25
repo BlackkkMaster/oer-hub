@@ -6,10 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}{{ title }}{% endblock %} | OER Hub</title>
     <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
+    <link rel="stylesheet" href="{% static 'css/hub.css' %}">
+    {% block styles %}{% endblock %}
 </head>
-<body class="d-flex flex-column min-vh-100 bg-light">
+<body class="d-flex flex-column min-vh-100 hub">
+    <a class="visually-hidden-focusable p-2" href="#content">К содержанию</a>
     {% include "includes/header.html" %}
-    <main class="container py-4 flex-grow-1">
+    <main id="content" class="container py-4 flex-grow-1">
         {% if messages %}
             <div class="mb-3">
                 {% for message in messages %}

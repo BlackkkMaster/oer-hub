@@ -12,14 +12,9 @@ urlpatterns = [
 ]
 
 if settings.DEBUG:
-    try:
-        import debug_toolbar
-
+    if "debug_toolbar" in settings.INSTALLED_APPS:
         urlpatterns = [
-            path("__debug__/", include(debug_toolbar.urls)),
+            path("__debug__/", include("debug_toolbar.urls")),
         ] + urlpatterns
-    except ImportError:
-        pass
 
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

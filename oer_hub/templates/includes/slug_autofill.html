@@ -19,12 +19,16 @@
 
     let manuallyChanged = Boolean(slug.value.trim());
     const update = () => {
-        if (!manuallyChanged) slug.value = makeSlug(source.value);
+        if (!manuallyChanged) slug.value = makeSlug(source.value).slice(0, slug.maxLength);
     };
     source.addEventListener("input", update);
     slug.addEventListener("input", () => {
         manuallyChanged = Boolean(slug.value.trim());
         if (!manuallyChanged) update();
+    });
+    // Let Django disambiguate generated slugs for repeated lecture names.
+    slug.form.addEventListener("formdata", event => {
+        if (!manuallyChanged) event.formData.set(slug.name, "");
     });
     update();
 })();

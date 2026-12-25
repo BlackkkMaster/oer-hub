@@ -92,3 +92,23 @@ class UploadTests(TestCase):
         self.assertEqual(material.folder, "Лекции/Геометрия")
         self.assertEqual(material.license, "by-sa")
         self.assertIsNone(material.semester)
+
+    @patch("catalog.views.upload_material_to_gitea")
+    def test_repeated_lecture_name_keeps_both_semesters(self, upload):
+        response = self.client.post(
+            self.create,
+            {
+                "title": self.material.title,
+                "semester": 2,
+                "slug": "",
+                "current_version": "1",
+                "file": SimpleUploadedFile("second.txt", b"second"),
+            },
+        )
+        second = Material.objects.get(semester=2)
+        self.assertRedirects(response, second.get_absolute_url())
+        self.assertNotEqual(second.slug, self.material.slug)
+        self.assertEqual(self.client.get(second.file.url).status_code, 404)
+        self.assertEqual(
+            self.client.get(second.get_latest_download_url()).status_code, 200
+        )

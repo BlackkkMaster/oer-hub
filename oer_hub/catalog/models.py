@@ -2,6 +2,7 @@ from pathlib import Path
 
 from core.models import NamedModel, TimeStampedModel
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
@@ -63,12 +64,21 @@ class Discipline(NamedModel):
         verbose_name_plural = "дисциплины"
         ordering = ["name"]
 
+    reserved_slugs = {"search", "create"}
+
+    def clean(self):
+        super().clean()
+        if self.slug in self.reserved_slugs:
+            raise ValidationError(
+                {"slug": "Этот адрес занят системой. Выберите другой."}
+            )
+
     def save(self, *args, **kwargs):
         if not self.slug:
             base = readable_slug(self.name)[:90] or "discipline"
             candidate = base
             number = 2
-            while (
+            while candidate in self.reserved_slugs or (
                 Discipline.objects.exclude(pk=self.pk).filter(slug=candidate).exists()
             ):
                 candidate = f"{base}-{number}"
@@ -107,6 +117,21 @@ class Material(TimeStampedModel):
     semester = models.PositiveSmallIntegerField("номер семестра", null=True, blank=True)
     folder = models.CharField("папка внутри семестра", max_length=255, blank=True)
     description = models.TextField("описание", blank=True)
+    license = models.CharField(
+        "Лицензия",
+        max_length=32,
+        blank=True,
+        choices=[
+            ("", "Не указана"),
+            ("by", "CC BY 4.0"),
+            ("by-sa", "CC BY-SA 4.0"),
+            ("by-nc", "CC BY-NC 4.0"),
+            ("by-nc-sa", "CC BY-NC-SA 4.0"),
+            ("by-nd", "CC BY-ND 4.0"),
+            ("by-nc-nd", "CC BY-NC-ND 4.0"),
+        ],
+        help_text="Укажите лицензию, если её установил правообладатель.",
+    )
     tags = models.ManyToManyField(Tag, related_name="materials", blank=True)
     search_text = models.TextField("текст для поиска", blank=True, editable=False)
     search_terms = models.TextField("словоформы для поиска", blank=True, editable=False)
@@ -135,6 +160,15 @@ class Material(TimeStampedModel):
             )
         ]
 
+    reserved_slugs = {"upload"}
+
+    def clean(self):
+        super().clean()
+        if self.slug in self.reserved_slugs:
+            raise ValidationError(
+                {"slug": "Этот адрес занят системой. Выберите другой."}
+            )
+
     def save(self, *args, **kwargs):
         update_fields = kwargs.get("update_fields")
         if update_fields is None or {"title", "description", "search_text"} & set(
@@ -156,7 +190,7 @@ class Material(TimeStampedModel):
             base = readable_slug(self.title)[:100] or "material"
             candidate = base
             number = 2
-            while (
+            while candidate in self.reserved_slugs or (
                 Material.objects.filter(
                     discipline_id=self.discipline_id, slug=candidate
                 )
@@ -166,7 +200,7 @@ class Material(TimeStampedModel):
                 candidate = f"{base}-{number}"
                 number += 1
             self.slug = candidate
-        if self.file and hasattr(self.file, "size"):
+        if (update_fields is None or "file" in update_fields) and self.file:
             self.file_size = self.file.size
         super().save(*args, **kwargs)
 

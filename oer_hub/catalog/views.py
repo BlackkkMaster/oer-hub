@@ -5,7 +5,8 @@ from urllib.parse import urlsplit
 from core.mixins import AdminRequiredMixin, TeacherRequiredMixin, TitleMixin
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Prefetch
+from django.db import transaction
+from django.db.models import Count, Prefetch
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -26,8 +27,13 @@ from gitea.services import (
     upload_material_to_gitea,
 )
 
-from catalog.forms import DisciplineForm, MaterialForm, MaterialVersionForm
-from catalog.models import Discipline, Material, MaterialVersion, Tag, readable_slug
+from catalog.forms import (
+    DisciplineForm,
+    MaterialForm,
+    MaterialMetadataForm,
+    MaterialVersionForm,
+)
+from catalog.models import Discipline, Material, MaterialVersion
 from catalog.search import search_context
 from catalog.text_extract import index_local_material
 
@@ -128,10 +134,11 @@ class DisciplineListView(TitleMixin, ListView):
     paginate_by = 12
 
     def get_queryset(self):
-        return (
-            Discipline.objects.filter(is_published=True)
-            .prefetch_related("materials")
-            .order_by("name")
+        disciplines = Discipline.objects.all()
+        if not can_edit(self.request.user):
+            disciplines = disciplines.filter(is_published=True)
+        return disciplines.annotate(material_count=Count("materials")).order_by(
+            "name", "pk"
         )
 
 
@@ -161,7 +168,7 @@ class DisciplineDetailView(TitleMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         materials = list(
-            self.object.materials.prefetch_related(
+            self.object.materials.defer("search_text", "search_terms").prefetch_related(
                 Prefetch(
                     "versions",
                     queryset=MaterialVersion.objects.select_related("created_by"),
@@ -216,7 +223,9 @@ class DisciplineDeleteView(
 
     def form_valid(self, form):
         files = {}
-        for material in self.object.materials.prefetch_related("versions"):
+        for material in self.object.materials.defer(
+            "search_text", "search_terms"
+        ).prefetch_related("versions"):
             for file in [material.file] + [
                 version.file for version in material.versions.all()
             ]:
@@ -299,11 +308,7 @@ class MaterialCreateView(
             form.add_error("slug", "Такой идентификатор уже занят в дисциплине.")
             return self.form_invalid(form)
         response = super().form_valid(form)
-        for name in form.cleaned_data["tags_text"]:
-            slug = readable_slug(name)[:100]
-            if slug:
-                tag, _ = Tag.objects.get_or_create(slug=slug, defaults={"name": name})
-                self.object.tags.add(tag)
+        form.save_tags()
         index_local_material(self.object)
         version = MaterialVersion.objects.create(
             material=self.object,
@@ -320,6 +325,28 @@ class MaterialCreateView(
                 self.request, f"Материал сохранён, но Git недоступен: {exc}"
             )
         return response
+
+
+class MaterialMetadataView(
+    LoginRequiredMixin, TeacherRequiredMixin, TitleMixin, UpdateView
+):
+    form_class = MaterialMetadataForm
+    template_name = "catalog/material_edit.html"
+    title = "Редактирование материала"
+    slug_url_kwarg = "material_slug"
+
+    def get_queryset(self):
+        return Material.objects.filter(discipline__slug=self.kwargs["slug"])
+
+    @transaction.atomic
+    def form_valid(self, form):
+        self.object = form.save(commit=False)
+        self.object.save(
+            update_fields=["title", "description", "license", "updated_at"]
+        )
+        form.save_tags()
+        messages.success(self.request, "Изменения сохранены.")
+        return redirect(self.object)
 
 
 class MaterialDetailView(TitleMixin, DetailView):

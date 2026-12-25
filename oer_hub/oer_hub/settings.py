@@ -45,7 +45,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-if DEBUG:
+if DEBUG and get_bool_value(os.getenv("DJANGO_DEBUG_TOOLBAR", "False")):
     try:
         import debug_toolbar
 

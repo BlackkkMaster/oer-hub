@@ -1,15 +1,34 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="p-4 p-md-5 mb-4 rounded-3 bg-white border shadow-sm">
-    <h1 class="display-6 fw-bold mb-3">Материалы кафедры</h1>
-    <p class="lead text-muted">Откройте дисциплину, выберите семестр и скачайте нужную версию материала.</p>
-    <div class="d-flex gap-2"><a class="btn btn-primary" href="{% url 'catalog:discipline_list' %}">Все дисциплины</a>
-    {% if user.is_authenticated %}{% if user.is_superuser or user.profile.is_teacher or user.profile.is_admin %}<a class="btn btn-outline-primary" href="{% url 'catalog:discipline_create' %}">Добавить дисциплину</a>{% endif %}{% endif %}</div>
+<section class="hero">
+    <h1>Учебные материалы</h1>
+    <p>Лекции и практические занятия кафедры высшей математики 3</p>
+    <form action="{% url 'catalog:search' %}" role="search">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" name="q" placeholder="Поиск по названию и тексту" aria-label="Поиск по названию и тексту">
+        <button class="btn btn-primary px-md-4">Найти</button>
+    </form>
+</section>
+<div class="section-title">
+    <h2>Дисциплины</h2>
+    <a href="{% url 'catalog:discipline_list' %}">Все дисциплины →</a>
 </div>
-<h2 class="h4 mb-3">Недавно добавленные дисциплины</h2>
-<div class="row g-3">
-{% for discipline in latest_disciplines %}
-<div class="col-md-6 col-lg-4"><div class="card h-100 shadow-sm"><div class="card-body"><h3 class="h5"><a href="{{ discipline.get_absolute_url }}">{{ discipline.name }}</a></h3><p class="text-muted mb-0">{{ discipline.description|truncatewords:20 }}</p></div></div></div>
-{% empty %}<div class="col-12"><div class="alert alert-secondary">Дисциплин пока нет.</div></div>{% endfor %}
+{% include "includes/subjects.html" %}
+{% if updates %}
+<div class="section-title"><h2>Последние обновления</h2></div>
+<div class="list-group updates">
+    {% for version in updates %}
+    <a class="list-group-item list-group-item-action" href="{{ version.material.get_absolute_url }}">
+        <span class="file-type">{{ version.extension|default:"Файл"|truncatechars:6 }}</span>
+        <span class="flex-grow-1">
+            <strong>{{ version.material.title }}</strong>
+            <small>{{ version.material.discipline.name }} · {% if version.material.semester %}Семестр {{ version.material.semester }}{% else %}Общие материалы{% endif %}</small>
+        </span>
+        <span class="update-meta">{{ version.version }} · {{ version.created_at|date:"d.m.Y" }}
+            {% if version.created_by %}<small>{{ version.created_by.display_name_short }}</small>{% endif %}
+        </span>
+    </a>
+    {% endfor %}
 </div>
+{% endif %}
 {% endblock %}

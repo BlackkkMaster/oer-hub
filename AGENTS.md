@@ -33,6 +33,15 @@
 - Do not add demonstration disciplines or courses automatically. The removed `seed_pilot` command must stay removed unless explicitly requested.
 - User-requested local sample data: teacher Муханов Сергей Александрович uses `mukhanov@mirea.ru` and generated username `muhanov.s.a`. Do not store his password in this file or the repository. The uploaded PDF sets cover semesters 1 and 2 of “Линейная алгебра и аналитическая геометрия” and “Математический анализ”, grouped into “Лекции” and “Практические занятия”. The separate “Авторские комплекты” archive includes other subjects and is not part of this import.
 
+## Catalog workflows
+
+- Home lists up to six populated public subjects and the five latest public version uploads. Keep empty subjects reachable in the full catalog. Only editors see drafts in catalog and search. Use annotated counts and defer extracted text outside full-text views.
+- Search accepts q, discipline (slug), semester (number or common) and page. Rank title matches before tags and other matches. Keep excerpts, 12 results per page and filters across pagination. Tree filtering is local to titles, folders and authors. Restore expanded sections when clearing it.
+- Both upload forms share material_form.html and material_upload.js. Require a single nonempty file up to 50 MiB and validate it server-side. The suggested slug is a preview. Submit a blank value for automatic deduplication and preserve manual entries. Reserve create/search for catalog routes and upload for material routes.
+- Migration 0005 adds an optional license. Never infer a license from publication. Teacher metadata edits change title, description, tags and license only. Preserve the URL, file, Git path, authors and version history. Reindex changed text.
+- Serve files via permission-checked catalog routes. Do not mount MEDIA_ROOT publicly. Enable the optional developer toolbar only with both DJANGO_DEBUG and DJANGO_DEBUG_TOOLBAR.
+- Shared styles are in static_dev/css/hub.css. Use the styles and scripts blocks for page-specific assets. Check small screens down to 320px and keyboard controls.
+
 ## URLs
 
 - Public paths: `/catalog/`, `/catalog/<slug>/`, `/catalog/<slug>/materials/<material_slug>/`, `.../latest/`, `.../preview/`, and `.../v/<version>/`.

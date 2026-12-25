@@ -1,7 +1,7 @@
 from core.mixins import BootstrapFormMixin
 from django import forms
 
-from catalog.models import Discipline, Material, MaterialVersion
+from catalog.models import Discipline, Material, MaterialVersion, Tag, readable_slug
 from catalog.validators import next_patch_version, normalize_semver, parse_semver
 
 MAX_MATERIAL_FILE_SIZE = 50 * 1024 * 1024
@@ -52,12 +52,47 @@ class UploadForm(BootstrapFormMixin, forms.ModelForm):
         return uploaded
 
 
-class MaterialForm(UploadForm):
+class TaggedMaterialForm(BootstrapFormMixin, forms.ModelForm):
     tags_text = forms.CharField(
         label="Теги",
         required=False,
         help_text="До 10 тем через запятую, не более 50 символов в каждой.",
     )
+
+    def clean_tags_text(self):
+        names = [
+            name.strip() for name in self.cleaned_data.get("tags_text", "").split(",")
+        ]
+        names = list(dict.fromkeys(name for name in names if name))
+        if len(names) > 10 or any(len(name) > 50 for name in names):
+            raise forms.ValidationError("Не более 10 тегов по 50 символов.")
+        return names
+
+    def save_tags(self):
+        tags = []
+        for name in self.cleaned_data["tags_text"]:
+            slug = readable_slug(name)[:100]
+            if slug:
+                tag, _ = Tag.objects.get_or_create(slug=slug, defaults={"name": name})
+                tags.append(tag)
+        self.instance.tags.set(tags)
+
+
+class MaterialMetadataForm(TaggedMaterialForm):
+    class Meta:
+        model = Material
+        fields = ("title", "description", "tags_text", "license")
+        labels = {"title": "Название материала", "description": "Описание"}
+        widgets = {"description": forms.Textarea(attrs={"rows": 4})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial["tags_text"] = ", ".join(
+            self.instance.tags.values_list("name", flat=True)
+        )
+
+
+class MaterialForm(UploadForm, TaggedMaterialForm):
     semester = forms.IntegerField(
         label="Семестр",
         min_value=1,
@@ -121,15 +156,6 @@ class MaterialForm(UploadForm):
         if any(part in {".", ".."} for part in parts):
             raise forms.ValidationError("Укажите обычное название папки.")
         return "/".join(parts)
-
-    def clean_tags_text(self):
-        names = [
-            name.strip() for name in self.cleaned_data.get("tags_text", "").split(",")
-        ]
-        names = list(dict.fromkeys(name for name in names if name))
-        if len(names) > 10 or any(len(name) > 50 for name in names):
-            raise forms.ValidationError("Не более 10 тегов по 50 символов.")
-        return names
 
 
 class MaterialVersionForm(UploadForm):

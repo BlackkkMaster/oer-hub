@@ -3,7 +3,6 @@
     const zone = document.getElementById("drop-zone");
     const input = form.elements.file;
     const title = form.elements.namedItem("title");
-    const slug = form.elements.namedItem("slug");
     const status = document.getElementById("chosen-file");
     const clear = document.getElementById("clear-file");
     const folders = document.getElementById("folder-shortcuts");
@@ -16,12 +15,6 @@
             });
         });
     }
-    if (slug) {
-        title.addEventListener("input", () => {
-            slug.value = slug.value.slice(0, slug.maxLength);
-        });
-    }
-
     form.addEventListener("invalid", event => {
         const panel = event.target.closest("details");
         if (panel) panel.open = true;

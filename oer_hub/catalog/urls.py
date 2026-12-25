@@ -10,6 +10,7 @@ from catalog.views import (
     MaterialDeleteView,
     MaterialDetailView,
     MaterialLatestDownloadView,
+    MaterialMetadataView,
     MaterialPreviewView,
     MaterialVersionCreateView,
     MaterialVersionDownloadView,
@@ -36,6 +37,11 @@ urlpatterns = [
         "<slug:slug>/materials/<slug:material_slug>/",
         MaterialDetailView.as_view(),
         name="material_detail",
+    ),
+    path(
+        "<slug:slug>/materials/<slug:material_slug>/edit/",
+        MaterialMetadataView.as_view(),
+        name="material_edit",
     ),
     path(
         "<slug:slug>/materials/<slug:material_slug>/latest/",
