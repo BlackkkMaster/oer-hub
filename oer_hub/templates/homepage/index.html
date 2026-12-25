@@ -14,6 +14,28 @@
     <a href="{% url 'catalog:discipline_list' %}">Все дисциплины →</a>
 </div>
 {% include "includes/subjects.html" %}
+<section id="personal" data-url="{% url 'catalog:personal_materials' %}" hidden aria-labelledby="personal-title">
+    {% csrf_token %}
+    <div class="section-title">
+        <h2 id="personal-title">На этом устройстве</h2>
+        <label class="form-check form-switch small mb-0">
+            <input id="remember-history" class="form-check-input" type="checkbox" role="switch">
+            Сохранять историю
+        </label>
+    </div>
+    <div class="subjects">
+        <details class="card p-3" id="favorites">
+            <summary class="fw-semibold">Избранное <span class="badge text-bg-secondary"></span></summary>
+            <div class="mt-2"></div>
+        </details>
+        <details class="card p-3" id="recent">
+            <summary class="fw-semibold">Недавно открывали <span class="badge text-bg-secondary"></span></summary>
+            <div class="mt-2"></div>
+            <button type="button" class="btn btn-sm btn-outline-secondary mt-2">Очистить историю</button>
+        </details>
+    </div>
+    <p class="small text-muted mt-2" role="status"></p>
+</section>
 {% if updates %}
 <div class="section-title"><h2>Последние обновления</h2></div>
 <div class="list-group updates">
