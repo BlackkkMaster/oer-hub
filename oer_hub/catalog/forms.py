@@ -29,11 +29,34 @@ class DisciplineForm(BootstrapFormMixin, forms.ModelForm):
         )
 
 
-class MaterialForm(BootstrapFormMixin, forms.ModelForm):
+class UploadForm(BootstrapFormMixin, forms.ModelForm):
+    file = forms.FileField(
+        label="Файл",
+        widget=forms.FileInput(attrs={"data-max-bytes": MAX_MATERIAL_FILE_SIZE}),
+        help_text="Один файл размером до 50 МБ.",
+        error_messages={
+            "required": "Выберите файл для загрузки.",
+            "empty": "Файл пуст. Выберите другой файл.",
+        },
+    )
+
+    def clean_file(self):
+        uploaded = self.cleaned_data["file"]
+        if (
+            hasattr(self.files, "getlist")
+            and len(self.files.getlist(self.add_prefix("file"))) > 1
+        ):
+            raise forms.ValidationError("Загрузите только один файл.")
+        if uploaded.size > MAX_MATERIAL_FILE_SIZE:
+            raise forms.ValidationError("Размер файла превышает 50 МБ.")
+        return uploaded
+
+
+class MaterialForm(UploadForm):
     tags_text = forms.CharField(
         label="Теги",
         required=False,
-        help_text="Необязательно. Темы через запятую, например: пределы, практика.",
+        help_text="До 10 тем через запятую, не более 50 символов в каждой.",
     )
     semester = forms.IntegerField(
         label="Семестр",
@@ -43,7 +66,7 @@ class MaterialForm(BootstrapFormMixin, forms.ModelForm):
         widget=forms.NumberInput(
             attrs={"min": 1, "max": 99, "step": 1, "list": "semester-options"}
         ),
-        help_text="Необязательно. Укажите только номер, например 1.",
+        help_text="От 1 до 99. Без номера файл попадёт в «Общие материалы».",
     )
     changelog = forms.CharField(
         label="Описание первой версии",
@@ -59,6 +82,7 @@ class MaterialForm(BootstrapFormMixin, forms.ModelForm):
             "semester",
             "folder",
             "description",
+            "license",
             "file",
             "current_version",
         )
@@ -71,14 +95,20 @@ class MaterialForm(BootstrapFormMixin, forms.ModelForm):
                 }
             ),
             "description": forms.Textarea(attrs={"rows": 3}),
-            "file": forms.ClearableFileInput(attrs={"accept": "*/*"}),
+        }
+        labels = {
+            "slug": "Адрес страницы (slug)",
+            "title": "Название материала",
+            "folder": "Папка",
+            "current_version": "Первая версия",
+            "description": "Описание",
         }
         help_texts = {
             "slug": (
                 "Часть ссылки на материал. Заполнится автоматически из названия, "
                 "но её можно изменить."
             ),
-            "folder": "Выберите существующую папку или введите название новой.",
+            "folder": "Для вложенных папок используйте «/», например «Лекции/Пределы».",
             "current_version": "Например, v1.0.0.",
         }
 
@@ -101,19 +131,12 @@ class MaterialForm(BootstrapFormMixin, forms.ModelForm):
             raise forms.ValidationError("Не более 10 тегов по 50 символов.")
         return names
 
-    def clean_file(self):
-        uploaded = self.cleaned_data.get("file")
-        if not uploaded:
-            raise forms.ValidationError("Выберите файл материала.")
-        if uploaded.size > MAX_MATERIAL_FILE_SIZE:
-            raise forms.ValidationError("Размер файла превышает 50 МБ.")
-        return uploaded
 
-
-class MaterialVersionForm(BootstrapFormMixin, forms.ModelForm):
+class MaterialVersionForm(UploadForm):
     class Meta:
         model = MaterialVersion
         fields = ("version", "file", "changelog")
+        labels = {"version": "Номер версии", "changelog": "Что изменилось"}
         widgets = {"changelog": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, material=None, **kwargs):
@@ -132,11 +155,3 @@ class MaterialVersionForm(BootstrapFormMixin, forms.ModelForm):
             ):
                 raise forms.ValidationError("Версия должна быть выше текущей.")
         return version
-
-    def clean_file(self):
-        uploaded = self.cleaned_data.get("file")
-        if not uploaded:
-            raise forms.ValidationError("Выберите файл новой версии.")
-        if uploaded.size > MAX_MATERIAL_FILE_SIZE:
-            raise forms.ValidationError("Размер файла превышает 50 МБ.")
-        return uploaded

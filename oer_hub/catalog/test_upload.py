@@ -1,0 +1,94 @@
+import tempfile
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from catalog.forms import MAX_MATERIAL_FILE_SIZE, MaterialForm, MaterialVersionForm
+from catalog.models import Discipline, Material
+
+
+class UploadTests(TestCase):
+    def setUp(self):
+        media = tempfile.TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        self.enterContext(override_settings(MEDIA_ROOT=media.name))
+        self.client.force_login(
+            get_user_model().objects.create_superuser("admin", "admin@example.org")
+        )
+        discipline = Discipline.objects.create(name="Алгебра")
+        self.material = Material.objects.create(
+            discipline=discipline, title="Лекция", folder="Лекции"
+        )
+        self.create = reverse("catalog:material_upload", args=[discipline.slug])
+        self.version = reverse(
+            "catalog:material_version_create",
+            args=[discipline.slug, self.material.slug],
+        )
+
+    def test_multiple_files_rejected_without_overwriting_current_file(self):
+        for url in (self.create, self.version):
+            with self.subTest(url=url):
+                response = self.client.post(
+                    url,
+                    {
+                        "title": "Векторы",
+                        "version": "1.1",
+                        "current_version": "1",
+                        "file": [
+                            SimpleUploadedFile("a.txt", b"first"),
+                            SimpleUploadedFile("b.txt", b"second"),
+                        ],
+                    },
+                )
+                self.assertFormError(
+                    response.context["form"], "file", "Загрузите только один файл."
+                )
+                self.assertContains(response, 'id="id_file_error"')
+        self.assertEqual(Material.objects.count(), 1)
+        self.assertFalse(self.material.versions.exists())
+
+    def test_file_size_validation_on_both_forms(self):
+        for form in (MaterialForm, MaterialVersionForm):
+            file = SimpleUploadedFile("large.txt", b"data")
+            file.size = MAX_MATERIAL_FILE_SIZE + 1
+            self.assertEqual(
+                form({}, {"file": file}).errors["file"],
+                ["Размер файла превышает 50 МБ."],
+            )
+
+    def test_invalid_slug_preserves_folder_and_exposes_error(self):
+        response = self.client.post(
+            self.create,
+            {
+                "title": "Векторы",
+                "slug": "bad slug",
+                "folder": "Лекции",
+                "current_version": "1",
+                "file": SimpleUploadedFile("a.txt", b"first"),
+            },
+        )
+        self.assertContains(response, 'id="id_slug_error"')
+        self.assertContains(response, 'href="#id_slug"')
+        self.assertContains(response, 'data-folder="Лекции"')
+        self.assertContains(response, 'value="Лекции"')
+
+    @patch("catalog.views.upload_material_to_gitea")
+    def test_license_and_new_folder_saved(self, upload):
+        response = self.client.post(
+            self.create,
+            {
+                "title": "Векторы",
+                "folder": "Лекции / Геометрия",
+                "license": "by-sa",
+                "current_version": "1",
+                "file": SimpleUploadedFile("a.txt", b"first"),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        material = Material.objects.get(title="Векторы")
+        self.assertEqual(material.folder, "Лекции/Геометрия")
+        self.assertEqual(material.license, "by-sa")
+        self.assertIsNone(material.semester)

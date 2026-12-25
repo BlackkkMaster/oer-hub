@@ -1,0 +1,6 @@
+<label for="{{ field.id_for_label }}" class="form-label fw-medium">
+    {{ field.label }}{% if field.field.required %} <span aria-hidden="true" class="text-danger">*</span>{% endif %}
+</label>
+{{ field }}
+{% if field.help_text %}<div id="{{ field.auto_id }}_helptext" class="form-text">{{ field.help_text }}</div>{% endif %}
+{% if field.errors %}<div id="{{ field.auto_id }}_error" class="text-danger small">{{ field.errors|join:" " }}</div>{% endif %}
