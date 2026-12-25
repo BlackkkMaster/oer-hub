@@ -1,5 +1,6 @@
 <footer class="bg-white border-top py-3 mt-auto">
-    <div class="container text-muted small">
-        <span>Кафедральный репозиторий образовательных ресурсов (OER Hub)</span>
+    <div class="container text-muted small d-flex flex-wrap gap-2 justify-content-between">
+        <span>РТУ МИРЭА · Кафедра высшей математики 3</span>
+        {% if not user.is_authenticated %}<a href="{% url 'users:signup' %}">Регистрация преподавателя</a>{% endif %}
     </div>
 </footer>

@@ -21,7 +21,7 @@
 - Published disciplines and materials are public. Drafts are visible to teachers and admins. Teachers and admins can add/edit disciplines and add/update/delete materials; students cannot.
 - A visitor with an `@mirea.ru` email may register as a teacher in this prototype. Email confirmation is a future task. No student registration is offered.
 - Teacher registration requires surname, given name, patronymic, email, and password. Generate the same Latin username for Django and Gitea from the full name; Gitea stores the password and Django stores an unusable password.
-- Teacher login begins at `/users/login/` and redirects through Gitea OAuth. Gitea establishes its browser session before returning an authorization code; the callback verifies state, exchanges the code, checks the Gitea account against the existing local teacher and signs into Django. Keep `/users/admin-login/` for the local bootstrap superuser. Configure the OAuth client ID and secret plus `OER_HUB_PUBLIC_URL` in the environment.
+- Start OAuth on the configured OER_HUB_PUBLIC_URL host before creating state, so aliases such as 127.0.0.1 do not lose the session cookie on return to localhost. Default to the home page after login, preserving a validated local next destination. Never cache OAuth redirects. Teacher login begins at `/users/login/` and redirects through Gitea OAuth. Gitea establishes its browser session before returning an authorization code; the callback verifies state, exchanges the code, checks the Gitea account against the existing local teacher and signs into Django. Keep `/users/admin-login/` for the local bootstrap superuser. Configure the OAuth client ID and secret plus `OER_HUB_PUBLIC_URL` in the environment.
 - Keep several pending OAuth states in the Django session: opening login twice or using multiple tabs must not invalidate an earlier Gitea callback. Consume only the matching state after it returns.
 - Logout is a POST to Django. For teacher sessions on the same hostname as Gitea (the local `localhost:8000` / `localhost:3000` setup), clear Gitea's session, remember and CSRF browser cookies as well as the Django session. This removes browser access, though it does not revoke the server-side Gitea session identifier. If hostnames differ, clear Django and show an explicit incomplete-logout warning; never claim both sessions ended. The bootstrap superuser uses local Django logout only.
 - Gitea self-registration is disabled. The user profile does not expose a separate Git username or department field. The site-wide department label is “Кафедра высшей математики 3”. Do not show the student group in the footer.
@@ -42,6 +42,8 @@
 - Serve files via permission-checked catalog routes. Do not mount MEDIA_ROOT publicly. Enable the optional developer toolbar only with both DJANGO_DEBUG and DJANGO_DEBUG_TOOLBAR.
 - Use static_dev/img/mirea.png, the original transparent university emblem from the provided Word template, in the header and as the favicon. Keep the department name visible on narrow screens.
 - Shared styles are in static_dev/css/hub.css. Use the styles and scripts blocks for page-specific assets. Check small screens down to 320px and keyboard controls.
+
+- Keep primary reading and upload actions visible. Use native details for Git, version history and secondary management actions. Keyboard users must be able to open menus with Enter and dismiss with Escape. Registration is in the footer and account actions are under the signed-in name.
 
 ## Recovery and reader tools
 

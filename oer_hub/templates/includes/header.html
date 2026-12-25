@@ -15,11 +15,6 @@
                 <li class="nav-item">
                     <a class="nav-link" {% if request.resolver_match.url_name == "discipline_list" %}aria-current="page"{% endif %} href="{% url 'catalog:discipline_list' %}">Дисциплины</a>
                 </li>
-                {% if user.is_authenticated %}
-                    {% if user.is_staff %}
-                        <li class="nav-item"><a class="nav-link" href="{% url 'admin:index' %}">Админка</a></li>
-                    {% endif %}
-                {% endif %}
             </ul>
             {% if request.resolver_match.namespace != "homepage" and request.resolver_match.url_name != "search" %}
             <form class="d-flex me-xl-3 my-2 my-xl-0" action="{% url 'catalog:search' %}" method="get" role="search">
@@ -34,14 +29,19 @@
                     </svg>
                 </button>
                 {% if user.is_authenticated %}
-                    <a class="btn btn-outline-secondary btn-sm" href="{% url 'users:profile' %}">{{ user.display_name_short|default:user.username }}</a>
-                    <form action="{% url 'users:logout' %}" method="post" class="m-0">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-secondary btn-sm">Выйти</button>
-                    </form>
+                    <details class="action-menu">
+                        <summary>{{ user.display_name_short|default:user.username }}</summary>
+                        <div>
+                            <a href="{% url 'users:profile' %}">Профиль</a>
+                            {% if user.is_staff %}<a href="{% url 'admin:index' %}">Админка</a>{% endif %}
+                            <form action="{% url 'users:logout' %}" method="post">
+                                {% csrf_token %}
+                                <button type="submit">Выйти</button>
+                            </form>
+                        </div>
+                    </details>
                 {% else %}
-                    <a class="btn btn-outline-secondary btn-sm" href="{% url 'users:login' %}">Войти</a>
-                    <a class="btn btn-primary btn-sm" href="{% url 'users:signup' %}">Преподавателям</a>
+                    <a class="btn btn-sm btn-outline-primary" href="{% url 'users:login' %}">Войти</a>
                 {% endif %}
             </div>
         </div>

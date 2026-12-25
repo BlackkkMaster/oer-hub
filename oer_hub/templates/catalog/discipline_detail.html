@@ -7,7 +7,7 @@
 <nav aria-label="Навигация по каталогу">
     <ol class="breadcrumb text-break">
         <li class="breadcrumb-item"><a href="{% url 'catalog:discipline_list' %}">Дисциплины</a></li>
-        <li class="breadcrumb-item active" aria-current="page">{{ discipline.name }}</li>
+
     </ol>
 </nav>
 <div class="card shadow-sm mb-4">
@@ -21,28 +21,30 @@
             <div class="discipline-actions">
                 <a href="{% url 'catalog:material_upload' discipline.slug %}" class="btn btn-primary">{% include "includes/icons/plus.svg" %} Добавить материал</a>
                 <a href="{% url 'catalog:material_batch' discipline.slug %}" class="btn btn-outline-primary">Загрузить несколько</a>
-                <a href="{% url 'catalog:discipline_edit' discipline.slug %}" class="btn btn-outline-secondary">Редактировать</a>
-                {% if can_delete %}<a href="{% url 'catalog:discipline_delete' discipline.slug %}" class="btn btn-outline-danger">{% include "includes/icons/trash.svg" %} Удалить дисциплину</a>{% endif %}
+                <details class="action-menu">
+                    <summary>Управление</summary>
+                    <div>
+                        <a href="{% url 'catalog:discipline_edit' discipline.slug %}">Редактировать</a>
+                        <a href="{% url 'catalog:activity' discipline.slug %}">Журнал материалов</a>
+                        <a href="{% url 'catalog:trash' discipline.slug %}">Корзина</a>
+                        {% if can_delete %}<a class="text-danger" href="{% url 'catalog:discipline_delete' discipline.slug %}">Удалить дисциплину</a>{% endif %}
+                    </div>
+                </details>
             </div>
             {% endif %}
         </div>
-        {% if can_edit %}
-        <div class="d-flex flex-wrap gap-3 mt-2 small">
-            <a href="{% url 'catalog:activity' discipline.slug %}">Журнал материалов</a>
-            <a href="{% url 'catalog:trash' discipline.slug %}">Корзина</a>
-        </div>
-        {% endif %}
         {% if discipline.description %}<p class="mt-3 mb-0 text-break">{{ discipline.description|linebreaksbr }}</p>{% endif %}
         {% if discipline.git_repository_url %}
-        <div class="mt-3">
-            <label for="discipline-git-link" class="form-label small text-muted mb-1">Ссылка на Git-репозиторий</label>
+        <details class="mt-3">
+            <summary class="small text-primary">Git-репозиторий</summary>
+            <label for="discipline-git-link" class="visually-hidden">Ссылка на Git-репозиторий</label>
             <div class="discipline-actions">
                 <input id="discipline-git-link" class="form-control" type="text" value="{{ discipline.git_repository_url }}" readonly>
                 <button class="btn btn-outline-primary" type="button" data-copy-link="discipline-git-link">{% include "includes/icons/copy.svg" %} Скопировать</button>
                 <a href="{{ discipline.git_repository_url }}" class="btn btn-outline-secondary" target="_blank" rel="noopener">Открыть Git</a>
             </div>
             <div id="discipline-git-link-status" class="small mt-1" role="status"></div>
-        </div>
+        </details>
         {% endif %}
     </div>
 </div>
@@ -95,7 +97,7 @@
                         <a href="{{ material.get_latest_download_url }}" class="btn btn-outline-primary btn-sm">{% include "includes/icons/download.svg" %} Скачать<span class="visually-hidden"> «{{ material.title }}»</span></a>
                         {% endif %}
                         {% if can_edit %}
-                        <a href="{% url 'catalog:material_version_create' discipline.slug material.slug %}" class="btn btn-outline-secondary btn-sm">{% include "includes/icons/plus.svg" %} Новая версия<span class="visually-hidden"> «{{ material.title }}»</span></a>
+                        <a href="{% url 'catalog:material_version_create' discipline.slug material.slug %}" class="btn btn-link btn-sm text-decoration-none">{% include "includes/icons/plus.svg" %} Новая версия<span class="visually-hidden"> «{{ material.title }}»</span></a>
                         {% endif %}
                     </div>
                 </li>

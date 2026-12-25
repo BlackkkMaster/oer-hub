@@ -21,6 +21,13 @@ async function scenario(browser) {
     await page.locator("#batch-preview input").first().fill("Введение");
     await page.click("#batch-form button[type=submit]");
     await page.getByText("Добавлено 2 из 2.").waitFor();
+    await page.goto(SUBJECT);
+    const manage = page.getByText("Управление", {exact:true});
+    await manage.focus();
+    await page.keyboard.press("Enter");
+    await page.getByText("Журнал материалов").waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.getByText("Журнал материалов").isVisible(), false);
     await context.clearCookies();
     for (const width of [320, 1280]) {
         await page.setViewportSize({width, height: 900});
@@ -29,6 +36,9 @@ async function scenario(browser) {
         assert.equal(await page.locator(".tree-item:visible").count(), 1);
         await page.getByText("Введение", {exact:true}).click();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        assert.equal(await page.getByText("Управление").count(), 0);
+        await page.click(".history > summary");
+        await page.locator("[data-copy-url]").first().waitFor();
         if (width === 320) await page.click("#bookmark");
         await page.goto("/");
         await page.click("#favorites summary");
