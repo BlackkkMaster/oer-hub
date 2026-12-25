@@ -20,11 +20,18 @@
             {% if can_edit %}
             <div class="discipline-actions">
                 <a href="{% url 'catalog:material_upload' discipline.slug %}" class="btn btn-primary">{% include "includes/icons/plus.svg" %} Добавить материал</a>
+                <a href="{% url 'catalog:material_batch' discipline.slug %}" class="btn btn-outline-primary">Загрузить несколько</a>
                 <a href="{% url 'catalog:discipline_edit' discipline.slug %}" class="btn btn-outline-secondary">Редактировать</a>
                 {% if can_delete %}<a href="{% url 'catalog:discipline_delete' discipline.slug %}" class="btn btn-outline-danger">{% include "includes/icons/trash.svg" %} Удалить дисциплину</a>{% endif %}
             </div>
             {% endif %}
         </div>
+        {% if can_edit %}
+        <div class="d-flex flex-wrap gap-3 mt-2 small">
+            <a href="{% url 'catalog:activity' discipline.slug %}">Журнал материалов</a>
+            <a href="{% url 'catalog:trash' discipline.slug %}">Корзина</a>
+        </div>
+        {% endif %}
         {% if discipline.description %}<p class="mt-3 mb-0 text-break">{{ discipline.description|linebreaksbr }}</p>{% endif %}
         {% if discipline.git_repository_url %}
         <div class="mt-3">
@@ -40,7 +47,7 @@
     </div>
 </div>
 
-<section aria-labelledby="materials-title" id="discipline-tree">
+<section aria-labelledby="materials-title" id="discipline-tree" data-discipline="{{ discipline.pk }}">
     <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
         <h2 class="h4 mb-0 me-auto" id="materials-title">Материалы <span class="badge text-bg-secondary">{{ material_count }}</span></h2>
         {% if material_count %}
@@ -52,18 +59,22 @@
     </div>
     <div role="status" id="tree-status" class="text-muted"></div>
     {% for group in material_tree %}
-    <details class="tree-semester mb-3" {% if forloop.first or material_count <= 15 %}open{% endif %}>
+    <details class="tree-semester mb-3" data-key="{{ group.number|default:'common' }}" {% if forloop.first or material_count <= 15 %}open{% endif %}>
         <summary>
             {% if group.number %}Семестр {{ group.number }}{% else %}Общие материалы{% endif %}
             <span class="badge text-bg-light border ms-auto">{{ group.count }}</span>
         </summary>
+        <div class="px-3 py-2">
+            <a class="small" href="{% url 'catalog:archive' discipline.slug %}?semester={{ group.number|default:'common' }}">Скачать весь раздел в ZIP</a>
+        </div>
         {% for folder in group.folders %}
             {% if folder.name %}
-            <details class="tree-folder" {% if group.count <= 15 %}open{% endif %}>
+            <details class="tree-folder" data-key="{{ group.number|default:'common' }}-{{ forloop.counter }}" {% if group.count <= 15 %}open{% endif %}>
                 <summary>
                     <span>{{ folder.name }}</span>
                     <span class="badge text-bg-light border ms-auto">{{ folder.materials|length }}</span>
                 </summary>
+                <div class="px-3 py-2"><a class="small" href="{% url 'catalog:archive' discipline.slug %}?semester={{ group.number|default:'common' }}&amp;folder={{ folder.name|urlencode }}">Скачать папку в ZIP</a></div>
             {% endif %}
             <ul class="list-unstyled mb-0">
             {% for material in folder.materials %}

@@ -7,6 +7,22 @@
     const status = document.getElementById("tree-status");
     const toggle = document.getElementById("tree-toggle");
     const sections = [...tree.querySelectorAll("details")];
+    const key = "oer.tree." + tree.dataset.discipline;
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(key));
+        for (const section of sections) {
+            if (typeof saved?.[section.dataset.key] === "boolean") {
+                section.open = saved[section.dataset.key];
+            }
+        }
+    } catch { /* Storage is optional. */ }
+    window.addEventListener("pagehide", () => {
+        const state = sections.map(section => [
+            section.dataset.key, previous ? previous.has(section) : section.open
+        ]);
+        try { sessionStorage.setItem(key, JSON.stringify(Object.fromEntries(state))); }
+        catch { /* Storage is optional. */ }
+    });
     const normalize = value => value.toLowerCase().replaceAll("ё", "е").trim().replace(/\s+/g, " ");
     const items = [...tree.querySelectorAll(".tree-item")].map(row => {
         const folder = row.closest(".tree-folder")?.querySelector("summary span");
