@@ -10,6 +10,7 @@ from catalog.models import Discipline, Material, MaterialVersion
 from catalog.text_extract import extract_search_text
 from catalog.validators import next_patch_version
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from users.models import Profile, Role
 
 from gitea.client import GiteaAPIError, GiteaClient
@@ -258,8 +259,110 @@ def upload_material_to_gitea(material, version=None):
     return result
 
 
+def material_path_parts(path):
+    if not isinstance(path, str) or len(path) > 500 or "\\" in path:
+        return None
+    parts = path.split("/")
+    if len(parts) < 2 or any(not part or part.startswith(".") for part in parts):
+        return None
+    match = re.fullmatch(r"sem([1-9][0-9]?)", parts[0])
+    if not match and parts[0] != "common":
+        return None
+    folder = "/".join(parts[1:-1])
+    if len(folder) > 255 or len(parts[-1]) > 255:
+        return None
+    return int(match.group(1)) if match else None, folder, parts[-1]
+
+
+def import_git_file(
+    client, discipline, path, sha, summary, actor=None, *, dry_run=False
+):
+    parts = material_path_parts(path)
+    if not parts or summary.startswith("OER-LFS-MIGRATION:"):
+        return 0
+    if not re.fullmatch("[0-9a-f]{6,64}", sha):
+        raise ValueError("Отсутствует хэш коммита")
+    semester, folder, title = parts
+    candidates = Material.all_objects.filter(discipline=discipline, file_path=path)
+    before = candidates.first()
+    if before and (
+        before.deleted_at or before.versions.filter(commit_sha=sha).exists()
+    ):
+        return 0
+
+    owner = get_org_name()
+    data = client.get_media_bytes(owner, discipline.slug, path, ref=sha)
+    if uses_lfs(path):
+        info = client.get_file_info(owner, discipline.slug, path, ref=sha)
+        if not is_lfs_pointer(info, data):
+            raise GiteaAPIError("Файл не прошёл проверку Git LFS")
+    text = extract_search_text(path, data)
+
+    with transaction.atomic():
+        # Serialize first imports too. No network calls under the lock.
+        Discipline.objects.select_for_update().get(pk=discipline.pk)
+        material = candidates.select_for_update().first()
+        if material:
+            if material.deleted_at or material.versions.filter(commit_sha=sha).exists():
+                return 0
+            if not before or before.current_version != material.current_version:
+                raise GiteaAPIError("Параллельное изменение, повторите сверку")
+            latest = material.latest_version
+            if latest and latest.file and not latest.commit_sha:
+                # A pending site upload may already exist in Gitea after a timeout.
+                with latest.file.open("rb") as local:
+                    if local.read() != data:
+                        raise GiteaAPIError("Конфликт с локальной версией")
+                if not dry_run:
+                    latest.commit_sha = sha
+                    latest.save(update_fields=["commit_sha"])
+                return 0
+            if latest and latest.file and summary.endswith(f"({latest.version})"):
+                with latest.file.open("rb") as local:
+                    if local.read() == data:
+                        return 0
+        if dry_run:
+            return 1
+        if not material:
+            material = Material.objects.create(
+                discipline=discipline,
+                title=title,
+                semester=semester,
+                folder=folder,
+                file_path=path,
+                created_by=actor,
+            )
+        version = (
+            next_patch_version(material.current_version_label)
+            if material.versions.exists()
+            else "v1.0.0"
+        )
+        MaterialVersion.objects.create(
+            material=material,
+            version=version,
+            file_path=path,
+            commit_sha=sha,
+            changelog=summary,
+            created_by=actor,
+            file_size=len(data),
+        )
+        material.current_version = version
+        material.search_text = text
+        material.file_size = len(data)
+        material.save(update_fields=["current_version", "search_text", "file_size"])
+    return 1
+
+
 def process_push_event(payload):
-    slug = (payload.get("repository") or {}).get("name")
+    repository = payload.get("repository") or {}
+    slug = repository.get("name")
+    if payload.get("ref", "refs/heads/main") != "refs/heads/main":
+        return 0
+    if (
+        repository.get("full_name")
+        and repository["full_name"] != f"{get_org_name()}/{slug}"
+    ):
+        return 0
     discipline = Discipline.objects.filter(slug=slug).first()
     if not discipline:
         return 0
@@ -270,78 +373,27 @@ def process_push_event(payload):
     actor = (
         get_user_model().objects.filter(username=username).first() if username else None
     )
+    client = get_gitea_client()
+    # A delayed delivery must not supersede a newer revision found by the
+    # periodic scan. Keep unrelated files from older pushes when possible.
+    after = payload.get("after")
+    head = client.main_sha(get_org_name(), slug) if after else None
     count = 0
     for commit in payload.get("commits") or []:
         sha = commit.get("id") or ""
         summary = (commit.get("message") or "Обновление в Git").splitlines()[0]
-        if summary.startswith("OER-LFS-MIGRATION:"):
-            continue
         paths = list(commit.get("added") or []) + list(commit.get("modified") or [])
         for path in dict.fromkeys(paths):
-            if not isinstance(path, str) or not path or path.startswith("/"):
-                continue
-            parts = PurePosixPath(path).parts
-            if ".." in parts:
-                continue
-            match = re.fullmatch(r"sem([1-9][0-9]*)", parts[0])
-            if not match and parts[0] != "common":
-                continue
-            semester = int(match.group(1)) if match else None
-            if semester and semester > 99:
-                continue
-            folder_parts = parts[1:-1] if match or parts[0] == "common" else parts[:-1]
-            folder = "/".join(folder_parts)
-            material = Material.objects.filter(
-                discipline=discipline, file_path=path
-            ).first()
-            if not material:
-                material = Material.objects.create(
-                    discipline=discipline,
-                    title=parts[-1],
-                    semester=semester,
-                    folder=folder,
-                    file_path=path,
-                    created_by=actor,
-                )
-            if sha and material.versions.filter(commit_sha=sha).exists():
-                continue
-            web_upload = re.fullmatch(
-                r"Материал: .* \((v[0-9]+\.[0-9]+\.[0-9]+)\)", summary
-            )
-            if web_upload:
-                local_version = (
-                    material.versions.filter(version=web_upload.group(1))
-                    .exclude(file="")
-                    .first()
-                )
-                if local_version:
-                    if not local_version.commit_sha:
-                        local_version.commit_sha = sha
-                        local_version.save(update_fields=["commit_sha"])
+            if head != after and material_path_parts(path):
+                try:
+                    current = client.get_file_info(get_org_name(), slug, path, ref=head)
+                except GiteaAPIError as exc:
+                    if exc.status_code == 404:
+                        continue
+                    raise
+                if current.get("last_commit_sha") != sha:
                     continue
-            version = (
-                next_patch_version(material.current_version_label)
-                if material.versions.exists()
-                else "v1.0.0"
-            )
-            MaterialVersion.objects.create(
-                material=material,
-                version=version,
-                file_path=path,
-                commit_sha=sha,
-                changelog=summary,
-                created_by=actor,
-            )
-            material.current_version = version
-            try:
-                data = get_gitea_client().get_media_bytes(
-                    get_org_name(), discipline.slug, path, ref=sha
-                )
-                material.search_text = extract_search_text(path, data)
-            except Exception:
-                pass
-            material.save(update_fields=["current_version", "search_text"])
-            count += 1
+            count += import_git_file(client, discipline, path, sha, summary, actor)
     return count
 
 

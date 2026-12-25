@@ -300,12 +300,25 @@ class GiteaClient:
     def list_repo_hooks(self, owner: str, repo: str) -> list[dict[str, Any]]:
         return self._request("GET", f"/repos/{owner}/{repo}/hooks")
 
+    def main_sha(self, owner, repo):
+        branch = self._request("GET", f"/repos/{owner}/{repo}/branches/main")
+        return branch["commit"]["id"]
+
+    def list_directory(self, owner, repo, path, ref):
+        url = f"/repos/{owner}/{repo}/contents"
+        if path:
+            url += "/" + quote(path, safe="/")
+        return self._request("GET", url, params={"ref": ref})
+
+    def get_commit(self, owner, repo, sha):
+        return self._request("GET", f"/repos/{owner}/{repo}/git/commits/{sha}")
+
     def get_file_info(
         self, owner: str, repo: str, path: str, ref: str = "main"
     ) -> dict[str, Any]:
         return self._request(
             "GET",
-            f"/repos/{owner}/{repo}/contents/{path}",
+            f"/repos/{owner}/{repo}/contents/{quote(path, safe='/')}",
             params={"ref": ref},
         )
 
@@ -353,14 +366,16 @@ class GiteaClient:
                 payload["sha"] = sha
                 return self._request(
                     "PUT",
-                    f"/repos/{owner}/{repo}/contents/{path}",
+                    f"/repos/{owner}/{repo}/contents/{quote(path, safe='/')}",
                     json=payload,
                 )
         except GiteaAPIError as exc:
             if exc.status_code != 404:
                 raise
         return self._request(
-            "POST", f"/repos/{owner}/{repo}/contents/{path}", json=payload
+            "POST",
+            f"/repos/{owner}/{repo}/contents/{quote(path, safe='/')}",
+            json=payload,
         )
 
     def get_archive_url(

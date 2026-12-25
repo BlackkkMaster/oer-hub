@@ -3,12 +3,15 @@ import hashlib
 import hmac
 import json
 import tempfile
+from io import BytesIO
+from unittest.mock import patch
 
 from catalog.models import Discipline, Material, MaterialVersion
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from pypdf import PdfWriter
 
 from gitea.services import (
     is_lfs_pointer,
@@ -21,6 +24,24 @@ from gitea.services import (
 
 class GiteaTests(TestCase):
     def setUp(self):
+        mock = patch("gitea.services.get_gitea_client")
+        client = mock.start().return_value
+        self.addCleanup(mock.stop)
+        pdf = BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=100, height=100)
+        writer.write(pdf)
+        data = pdf.getvalue()
+        client.get_media_bytes.side_effect = lambda owner, repo, path, ref: (
+            data if path.endswith(".pdf") else b"one"
+        )
+        pointer = (
+            "version https://git-lfs.github.com/spec/v1\n"
+            f"oid sha256:{hashlib.sha256(data).hexdigest()}\nsize {len(data)}\n"
+        )
+        client.get_file_info.return_value = {
+            "content": base64.b64encode(pointer.encode()).decode()
+        }
         self.discipline = Discipline.objects.create(name="Предмет", slug="subject")
 
     def test_paths_use_optional_semester(self):
