@@ -5,8 +5,7 @@ from urllib.parse import urlsplit
 from core.mixins import AdminRequiredMixin, TeacherRequiredMixin, TitleMixin
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db import connection
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -29,7 +28,7 @@ from gitea.services import (
 
 from catalog.forms import DisciplineForm, MaterialForm, MaterialVersionForm
 from catalog.models import Discipline, Material, MaterialVersion, Tag, readable_slug
-from catalog.search_terms import stems
+from catalog.search import search_context
 from catalog.text_extract import index_local_material
 
 
@@ -142,44 +141,9 @@ class SearchView(TitleMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        query = self.request.GET.get("q", "").strip()
-        context["query"] = query
-        context["disciplines"] = (
-            Discipline.objects.filter(is_published=True).filter(
-                Q(name__icontains=query) | Q(description__icontains=query)
-            )
-            if query
-            else Discipline.objects.none()
+        context.update(
+            search_context(self.request.GET, include_drafts=can_edit(self.request.user))
         )
-        materials = Material.objects.filter(discipline__is_published=True)
-        if query and connection.vendor == "postgresql":
-            from django.contrib.postgres.search import SearchQuery, SearchVector
-
-            vector = SearchVector(
-                "title", "description", "search_text", config="russian"
-            )
-            materials = materials.annotate(search=vector).filter(
-                Q(search=SearchQuery(query, config="russian"))
-                | Q(tags__name__icontains=query)
-            )
-        elif query:
-            literal = (
-                Q(title__icontains=query)
-                | Q(description__icontains=query)
-                | Q(search_text__icontains=query)
-                | Q(tags__name__icontains=query)
-            )
-            query_stems = set(stems(query))
-            if query_stems:
-                stemmed = Q()
-                for stem in query_stems:
-                    stemmed &= Q(search_terms__contains=f" {stem} ")
-                materials = materials.filter(literal | stemmed)
-            else:
-                materials = materials.filter(literal)
-        else:
-            materials = materials.none()
-        context["materials"] = materials.select_related("discipline").distinct()
         return context
 
 

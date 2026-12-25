@@ -1,11 +1,69 @@
 {% extends "base.html" %}
 {% block content %}
-<h1 class="h2 mb-3">Поиск по дисциплинам и материалам</h1>
-<form method="get" class="card card-body shadow-sm mb-4"><div class="d-flex gap-2"><input type="search" name="q" value="{{ query }}" class="form-control" placeholder="Поиск по названию, тегам и тексту файлов" aria-label="Поиск"><button class="btn btn-primary" type="submit">Найти</button></div></form>
-{% if query %}
-<h2 class="h4">Дисциплины</h2>
-<div class="list-group mb-4">{% for discipline in disciplines %}<a class="list-group-item list-group-item-action" href="{{ discipline.get_absolute_url }}">{{ discipline.name }}</a>{% empty %}<div class="list-group-item text-muted">Не найдены</div>{% endfor %}</div>
-<h2 class="h4">Материалы</h2>
-<div class="list-group">{% for material in materials %}<a class="list-group-item list-group-item-action" href="{{ material.get_absolute_url }}"><strong>{{ material.title }}</strong><span class="text-muted ms-2">{{ material.discipline.name }}{% if material.semester %} · семестр {{ material.semester }}{% endif %}</span></a>{% empty %}<div class="list-group-item text-muted">Не найдены</div>{% endfor %}</div>
-{% else %}<div class="alert alert-secondary">Введите запрос.</div>{% endif %}
+<h1 class="h2 mb-3">Поиск материалов</h1>
+<form method="get" class="card card-body shadow-sm mb-4" role="search" aria-label="Поиск с фильтрами">
+    <div class="row g-2 align-items-end">
+        {% for field in form %}
+        <div class="{% if field.name == 'q' %}col-lg{% else %}col-sm-6 col-lg-3{% endif %}">
+            <label class="form-label small fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+        </div>
+        {% endfor %}
+        <div class="col-lg-auto d-grid">
+            <button type="submit" class="btn btn-primary px-4">Найти</button>
+        </div>
+    </div>
+    {% if form.errors %}
+        <div class="mt-2 text-danger" role="alert">
+            {% for field in form %}{% for error in field.errors %}{{ field.label }} — {{ error }}{% endfor %}{% endfor %}
+        </div>
+    {% endif %}
+    {% if filtered or form.errors %}
+        <a class="align-self-start mt-2 small" href="{% url 'catalog:search' %}{% if query %}?q={{ query|urlencode }}{% endif %}">Сбросить фильтры</a>
+    {% endif %}
+</form>
+{% if disciplines %}
+<section class="mb-4">
+    <h2 class="h5">Дисциплины</h2>
+    <div class="list-group">
+        {% for discipline in disciplines %}
+        <a class="list-group-item list-group-item-action text-primary text-break" href="{{ discipline.get_absolute_url }}">
+            {{ discipline.name }} {% if not discipline.is_published %}<span class="badge text-bg-secondary">Черновик</span>{% endif %}
+        </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+{% if materials %}
+<section>
+    <h2 class="h5 mb-3">Материалы <span class="badge text-bg-secondary">{{ materials.paginator.count }}</span></h2>
+    <div class="list-group shadow-sm">
+        {% for material in materials %}
+        <article class="list-group-item py-3 text-break">
+            <div class="small text-muted mb-1">
+                {{ material.discipline.name }} · {% if material.semester %}Семестр {{ material.semester }}{% else %}Общие материалы{% endif %}{% if material.folder %} · {{ material.folder }}{% endif %}
+                {% if not material.discipline.is_published %}<span class="badge text-bg-secondary">Черновик</span>{% endif %}
+            </div>
+            <h3 class="h6 mb-0"><a href="{{ material.get_absolute_url }}">{{ material.title }}</a></h3>
+            {% if material.excerpt %}<p class="mb-0 mt-1 small">{{ material.excerpt }}</p>{% endif %}
+            {% for tag in material.tags.all %}
+                <a class="badge rounded-pill bg-primary-subtle text-primary-emphasis text-decoration-none text-wrap mt-2" href="{% querystring q=tag.name page=None %}">{{ tag.name }}</a>
+            {% endfor %}
+        </article>
+        {% endfor %}
+    </div>
+    {% if materials.has_other_pages %}
+    <nav class="mt-3 d-flex align-items-center justify-content-center gap-3" aria-label="Страницы результатов">
+        {% if materials.has_previous %}<a class="btn btn-sm btn-outline-primary" href="{% querystring page=materials.previous_page_number %}">Назад</a>{% endif %}
+        <span>{{ materials.number }} из {{ materials.paginator.num_pages }}</span>
+        {% if materials.has_next %}<a class="btn btn-sm btn-outline-primary" href="{% querystring page=materials.next_page_number %}">Далее</a>{% endif %}
+    </nav>
+    {% endif %}
+</section>
+{% elif materials.paginator and not disciplines %}
+    <h2 class="h5">Ничего не найдено</h2>
+    <p>Попробуйте сократить запрос{% if filtered %} или убрать фильтры{% endif %}.</p>
+{% elif not disciplines and not form.errors %}
+    <p class="text-muted">Введите запрос или выберите дисциплину и семестр. Поиск учитывает окончания русских слов.</p>
+{% endif %}
 {% endblock %}
