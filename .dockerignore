@@ -1,0 +1,13 @@
+*
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!oer_hub/
+!oer_hub/**
+**/.env*
+**/*.sqlite3*
+**/__pycache__/
+**/.DS_Store
+oer_hub/media/
+oer_hub/data/
+oer_hub/static/

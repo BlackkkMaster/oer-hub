@@ -9,16 +9,17 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oer_password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
     profiles: ["prod", "full"]
 
   redis:
     image: redis:7-alpine
     container_name: oer_hub_redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
     profiles: ["dev", "prod", "default"]
 
   gitea:
@@ -31,7 +32,7 @@ services:
       - GITEA__database__DB_TYPE=sqlite3
       - GITEA__server__DOMAIN=localhost
       - GITEA__server__SSH_PORT=2222
-      - GITEA__server__ROOT_URL=http://localhost:3000/
+      - GITEA__server__ROOT_URL=${GITEA_EXTERNAL_URL:-http://localhost:3000}/
       - GITEA__server__LFS_START_SERVER=true
       - GITEA__security__INSTALL_LOCK=true
       - GITEA__service__DISABLE_REGISTRATION=true
@@ -46,6 +47,8 @@ services:
     build:
       context: .
       target: dev
+      args:
+        INSTALL_OCR: ${INSTALL_OCR:-0}
     container_name: oer_hub_web_dev
     restart: unless-stopped
     volumes:
@@ -54,7 +57,7 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - ${OER_ENV_FILE:-.env}
     environment:
       - DJANGO_DEBUG=True
       - DJANGO_DB_ENGINE=sqlite3
@@ -70,14 +73,33 @@ services:
     build:
       context: .
       target: prod
+      args:
+        INSTALL_OCR: ${INSTALL_OCR:-0}
+    volumes:
+      - production_media:/app/oer_hub/media
     container_name: oer_hub_web_prod
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, urllib.request
+          host = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")[0].strip()
+          req = urllib.request.Request("http://127.0.0.1:8000/", headers={"Host": host})
+          urllib.request.urlopen(req, timeout=4).close()
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     restart: unless-stopped
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - ${OER_ENV_FILE:-.env}
     environment:
       - DJANGO_DEBUG=False
+      - DJANGO_PRODUCTION=True
       - DJANGO_DB_ENGINE=postgresql
       - POSTGRES_HOST=db
       - POSTGRES_PORT=5432
@@ -85,12 +107,16 @@ services:
       - GITEA_WEBHOOK_URL=http://web-prod:8000/gitea/webhook/
       - REDIS_URL=redis://redis:6379/0
     depends_on:
-      - db
-      - gitea
-      - redis
+      db:
+        condition: service_healthy
+      gitea:
+        condition: service_started
+      redis:
+        condition: service_started
     profiles: ["prod"]
 
 volumes:
+  production_media:
   postgres_data:
   gitea_data:
   dev_sqlite_data:

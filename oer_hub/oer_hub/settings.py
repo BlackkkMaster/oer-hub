@@ -3,6 +3,7 @@ from pathlib import Path
 
 import dotenv
 from core.utils import get_bool_value
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -20,6 +21,20 @@ ALLOWED_HOSTS = [
     for host in os.getenv("DJANGO_ALLOWED_HOSTS", "*").split(",")
     if host.strip()
 ]
+
+if get_bool_value(os.getenv("DJANGO_PRODUCTION", "False")):
+    if DEBUG or SECRET_KEY.startswith("django-insecure-") or len(SECRET_KEY) < 50:
+        raise ImproperlyConfigured("Disable DEBUG and set a unique DJANGO_SECRET_KEY.")
+    if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+        raise ImproperlyConfigured("Set explicit DJANGO_ALLOWED_HOSTS.")
+    if os.getenv("POSTGRES_PASSWORD", "") in {"", "oer_password"}:
+        raise ImproperlyConfigured("Set a unique POSTGRES_PASSWORD.")
+    if os.getenv("GITEA_WEBHOOK_SECRET", "") in {"", "change-me-webhook-secret"}:
+        raise ImproperlyConfigured("Set a unique GITEA_WEBHOOK_SECRET.")
+    if os.getenv("OER_HUB_PUBLIC_URL", "").startswith("https://"):
+        SESSION_COOKIE_SECURE = True
+        CSRF_COOKIE_SECURE = True
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -44,6 +59,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+if not DEBUG:
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 if DEBUG and get_bool_value(os.getenv("DJANGO_DEBUG_TOOLBAR", "False")):
     try:

@@ -9,7 +9,7 @@
 - Materials without a semester appear under “Общие материалы”. The discipline detail page displays a tree by semester, then optional folder, then material.
 - Sort folders and materials in the discipline tree naturally: numeric parts of names are numbers, so “Лекция 2” precedes “Лекция 10”.
 - A folder controls the Git path and tree. The material upload form accepts an existing folder or a new name. Tags are optional cross-folder topic labels.
-- Store extracted PDF, DOCX, and text content in `Material.search_text` for search. PostgreSQL uses Russian full-text search; SQLite indexes Russian stems in `Material.search_terms`, so inflected forms match. Scanned PDFs require OCR, which is not implemented.
+- Store extracted PDF, DOCX, and text content in `Material.search_text` for search. PostgreSQL uses Russian full-text search; SQLite indexes Russian stems in `Material.search_terms`, so inflected forms match. For scans without a text layer run ocr_scans separately with Tesseract rus+eng and Poppler. Avoid synchronous OCR on upload.
 - PDFs open in a browser tab through the latest, preview, and historical version URLs. Do not embed PDF previews in the material page. Add `?download=1` to a file URL to force a download.
 - Show a material's permanent latest-version URL in a read-only field with a one-click copy button; keep it easy to select manually if browser clipboard access fails.
 - On the discipline page, show the Git repository web URL in a read-only field with copy and open controls. Reuse the material link copying behavior and icon.
@@ -42,6 +42,14 @@
 - Serve files via permission-checked catalog routes. Do not mount MEDIA_ROOT publicly. Enable the optional developer toolbar only with both DJANGO_DEBUG and DJANGO_DEBUG_TOOLBAR.
 - Shared styles are in static_dev/css/hub.css. Use the styles and scripts blocks for page-specific assets. Check small screens down to 320px and keyboard controls.
 
+## Recovery and reader tools
+
+- Material.objects excludes trashed rows. Use all_objects for slug uniqueness, sync exclusions, restoration and discipline cleanup. Explicitly filter deleted_at on reverse joins, counts and MaterialVersion queries. Trash preserves Git and all historical URLs, but site links must return 404 until restored. Admin discipline deletion remains permanent.
+- Version restoration is a teacher POST guarded by the expected current version. Append a new patch, reindex and publish through the normal LFS path. Use open_version for internal reads, never close an internal FileResponse (Django request_finished closes DB connections). Only compare UTF-8 text up to 200 KB and 2000 lines.
+- Archives include the current versions for a semester or exact folder, up to 512 MiB total. Count successful GET attachment responses including archive members, not inline PDF or HEAD. Count card views separately. Keep counters, activity and trash teacher-only.
+- Batch uploads are sequential with JS. Keep per-file status and distinguish saved files from Git warnings. Browser preferences use localStorage for theme and reader-scoped IDs (100 favorites, 10 recent, optional history), sessionStorage for tree expansion. Resolve IDs through the public active catalog via POST.
+- Keep reconciliation idempotent and verify LFS content before import. See docs/sync.md and docs/ops.md. Never use live catalog volumes for smoke tests. Apply migrations 0005 and 0006 on upgrade and rebuild images for segno and WhiteNoise.
+
 ## URLs
 
 - Public paths: `/catalog/`, `/catalog/<slug>/`, `/catalog/<slug>/materials/<material_slug>/`, `.../latest/`, `.../preview/`, and `.../v/<version>/`.
@@ -65,3 +73,5 @@
 cd oer_hub && ../.venv/bin/python manage.py makemigrations --check --dry-run
 cd oer_hub && ../.venv/bin/python manage.py test
 ```
+
+Browser check with Node, Playwright and Chrome installed: run `.venv/bin/python oer_hub/manage.py test catalog.browser_checks` from the repository root. CI uses BROWSER_CHANNEL=chromium. The test uses a disposable database and mocks the outbound Git upload. Run `.venv/bin/python scripts/load_catalog.py` for isolated in-process timing. The production smoke test uses a random Compose project and destroys only its own volumes.
