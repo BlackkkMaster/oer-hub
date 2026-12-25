@@ -27,7 +27,10 @@ for path in ('/', '/catalog/', '/static/css/bootstrap.min.css'):
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         env_file = Path(tmp) / "smoke.env"
+        password = secrets.token_hex(24)
         env_file.write_text(
+            "OER_SMOKE=isolated\nGITEA_ADMIN_USERNAME=smokeadmin\n"
+            f"GITEA_ADMIN_PASSWORD={password}\n"
             "DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost,web-prod\n"
             f"DJANGO_SECRET_KEY={secrets.token_hex(32)}\n"
             f"POSTGRES_PASSWORD={secrets.token_hex(24)}\n"
@@ -59,10 +62,48 @@ def main():
         def compose(*args):
             subprocess.run(["docker", "compose", *args], cwd=ROOT, env=env, check=True)
 
+        def check_git(phase):
+            subprocess.run(
+                [
+                    "docker",
+                    "compose",
+                    "exec",
+                    "-T",
+                    "-e",
+                    f"CHECK_PHASE={phase}",
+                    "web-prod",
+                    "python",
+                    "manage.py",
+                    "shell",
+                ],
+                input=(ROOT / "scripts/check_gitea.py").read_bytes(),
+                cwd=ROOT,
+                env=env,
+                check=True,
+            )
+
         try:
             compose("up", "--build", "--wait", "--wait-timeout", "120")
             compose("exec", "-T", "web-prod", "python", "-c", CHECK, "initial")
             compose("exec", "-T", "web-prod", "python", "manage.py", "test")
+            compose(
+                "exec",
+                "-T",
+                "gitea",
+                "gitea",
+                "admin",
+                "user",
+                "create",
+                "--username",
+                "smokeadmin",
+                "--password",
+                password,
+                "--email",
+                "smoke@example.org",
+                "--admin",
+                "--must-change-password=false",
+            )
+            check_git("initial")
             compose("stop", "web-prod", "gitea")
             backup = Path(tmp) / "backup"
             subprocess.run(
@@ -76,6 +117,7 @@ def main():
             )
             compose("up", "--wait", "--wait-timeout", "120")
             compose("exec", "-T", "web-prod", "python", "-c", CHECK, "restored")
+            check_git("restored")
         except subprocess.CalledProcessError:
             compose("logs", "--tail", "30", "web-prod")
             raise

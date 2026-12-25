@@ -36,6 +36,7 @@ services:
       - GITEA__server__LFS_START_SERVER=true
       - GITEA__security__INSTALL_LOCK=true
       - GITEA__service__DISABLE_REGISTRATION=true
+      - GITEA__webhook__ALLOWED_HOST_LIST=web-dev,web-prod
     ports:
       - "3000:3000"
       - "2222:2222"
