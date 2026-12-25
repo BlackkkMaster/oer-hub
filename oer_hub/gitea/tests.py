@@ -181,7 +181,8 @@ class GiteaTests(TestCase):
                 self.assertEqual(process_push_event(payload), 0)
                 self.assertEqual(material.versions.count(), 1)
 
-    def test_webhook_accepts_push(self):
+    @patch("gitea.services.get_webhook_secret", return_value="test-secret")
+    def test_webhook_accepts_push(self, secret):
         payload = {
             "repository": {"name": "subject"},
             "commits": [
@@ -198,6 +199,9 @@ class GiteaTests(TestCase):
             data=json.dumps(payload),
             content_type="application/json",
             HTTP_X_GITEA_EVENT="push",
+            HTTP_X_GITEA_SIGNATURE=hmac.new(
+                b"test-secret", json.dumps(payload).encode(), hashlib.sha256
+            ).hexdigest(),
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(Material.objects.count(), 1)

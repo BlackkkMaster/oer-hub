@@ -1,5 +1,15 @@
 from django.urls import path
 
+from catalog.batch import MaterialBatchView
+from catalog.personal import PersonalMaterialsView
+from catalog.tools import (
+    ActivityView,
+    ArchiveView,
+    CompareView,
+    QrView,
+    RestoreView,
+    TrashView,
+)
 from catalog.views import (
     DisciplineCreateView,
     DisciplineDeleteView,
@@ -20,6 +30,30 @@ from catalog.views import (
 app_name = "catalog"
 
 urlpatterns = [
+    path(
+        "personal/materials/",
+        PersonalMaterialsView.as_view(),
+        name="personal_materials",
+    ),
+    path(
+        "<slug:slug>/materials/batch/upload/",
+        MaterialBatchView.as_view(),
+        name="material_batch",
+    ),
+    path("<slug:slug>/trash/", TrashView.as_view(), name="trash"),
+    path("<slug:slug>/activity/", ActivityView.as_view(), name="activity"),
+    path("<slug:slug>/archive/", ArchiveView.as_view(), name="archive"),
+    path("<slug:slug>/materials/<slug:material_slug>/qr/", QrView.as_view(), name="qr"),
+    path(
+        "<slug:slug>/materials/<slug:material_slug>/compare/<str:version>/",
+        CompareView.as_view(),
+        name="compare",
+    ),
+    path(
+        "<slug:slug>/materials/<slug:material_slug>/restore/<str:version>/",
+        RestoreView.as_view(),
+        name="restore",
+    ),
     path("", DisciplineListView.as_view(), name="discipline_list"),
     path("search/", SearchView.as_view(), name="search"),
     path("create/", DisciplineCreateView.as_view(), name="discipline_create"),

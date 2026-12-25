@@ -1,0 +1,45 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+
+async function scenario(browser) {
+    const { TEST_URL, SUBJECT, TEST_COOKIE, TEST_SESSION } = process.env;
+    const context = await browser.newContext({baseURL: TEST_URL});
+    await context.addCookies([{name: TEST_COOKIE, value: TEST_SESSION, url: TEST_URL}]);
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(SUBJECT + "materials/batch/upload/");
+    await page.fill("#id_semester", "2");
+    await page.fill("#id_folder", "Лекции");
+    await page.setInputFiles("#batch-files", [1,2].map(n => ({
+        name: "lecture-" + n + ".txt", mimeType: "text/plain", buffer: Buffer.from("Матрицы")
+    })));
+    await page.locator("#batch-preview input").first().fill("Введение");
+    await page.click("#batch-form button[type=submit]");
+    await page.getByText("Добавлено 2 из 2.").waitFor();
+    await context.clearCookies();
+    for (const width of [320, 1280]) {
+        await page.setViewportSize({width, height: 900});
+        await page.goto(SUBJECT);
+        await page.fill("#tree-query", "введ");
+        assert.equal(await page.locator(".tree-item:visible").count(), 1);
+        await page.getByText("Введение", {exact:true}).click();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        if (width === 320) await page.click("#bookmark");
+        await page.goto("/");
+        await page.click("#favorites summary");
+        await page.locator("#favorites a").getByText("Введение").waitFor();
+        await page.fill(".hero input", "матрица");
+        await page.click(".hero button");
+        await page.locator("article").nth(1).waitFor();
+    }
+    await page.click("#theme-toggle");
+    await page.reload();
+    assert.equal(await page.locator("html").getAttribute("data-bs-theme"), "dark");
+    assert.deepEqual(errors, []);
+}
+(async () => {
+    const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || "chrome"});
+    try { await scenario(browser); } finally { await browser.close(); }
+})();

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="{{ material.get_absolute_url }}">← {{ material.title }}</a>
+<h1 class="h3 my-3">Изменения от {{ old.version }} до {{ current.version }}</h1>
+<div class="card p-3 font-monospace small">
+{% for line in lines %}
+    <div style="white-space:pre-wrap" class="{% if line.0 == '+' %}bg-success-subtle text-success-emphasis{% elif line.0 == '-' %}bg-danger-subtle text-danger-emphasis{% elif line.0 == '@' %}text-primary mt-2{% endif %}">{{ line }}</div>
+{% empty %}Текст совпадает.{% endfor %}
+</div>
+{% endblock %}

@@ -6,10 +6,11 @@ from core.mixins import AdminRequiredMixin, TeacherRequiredMixin, TitleMixin
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
-from django.db.models import Count, Prefetch
+from django.db.models import Count, F, Prefetch, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
+from django.utils import timezone
 from django.views import View
 from django.views.generic import (
     CreateView,
@@ -33,9 +34,18 @@ from catalog.forms import (
     MaterialMetadataForm,
     MaterialVersionForm,
 )
-from catalog.models import Discipline, Material, MaterialVersion
+from catalog.models import CatalogEvent, Discipline, Material, MaterialVersion
 from catalog.search import search_context
 from catalog.text_extract import index_local_material
+
+
+def record_event(request, material, action):
+    CatalogEvent.objects.create(
+        discipline=material.discipline,
+        actor=request.user,
+        action=action,
+        title=material.title,
+    )
 
 
 def can_edit(user):
@@ -91,18 +101,29 @@ def build_material_tree(materials):
     return result
 
 
-def serve_version(material, version, inline=False):
+def serve_version(material, version, inline=False, *, count_download=False):
     inline = inline and version.extension == "PDF"
+    stream = open_version(version)
+    response = FileResponse(
+        stream,
+        as_attachment=not inline,
+        content_type="application/pdf" if inline else None,
+        filename=getattr(stream, "name", version.file_path).rsplit("/", 1)[-1],
+    )
+    if count_download and not inline:
+        Material.objects.filter(pk=material.pk).update(
+            downloads_count=F("downloads_count") + 1
+        )
+    return response
+
+
+def open_version(version):
     if version.file:
         try:
-            version.file.open("rb")
-            return FileResponse(
-                version.file,
-                as_attachment=not inline,
-                content_type="application/pdf" if inline else None,
-            )
+            return version.file.storage.open(version.file.name, "rb")
         except FileNotFoundError:
             pass
+    material = version.material
     if (
         version.file_path
         and version.commit_sha
@@ -115,12 +136,7 @@ def serve_version(material, version, inline=False):
                 version.file_path,
                 ref=version.commit_sha,
             )
-            return FileResponse(
-                BytesIO(content),
-                content_type="application/pdf" if inline else None,
-                as_attachment=not inline,
-                filename=version.file_path.rsplit("/", 1)[-1],
-            )
+            return BytesIO(content)
         except Exception:
             raise Http404("Файл этой версии недоступен.") from None
     raise Http404("Файл этой версии не найден.")
@@ -137,9 +153,11 @@ class DisciplineListView(TitleMixin, ListView):
         disciplines = Discipline.objects.all()
         if not can_edit(self.request.user):
             disciplines = disciplines.filter(is_published=True)
-        return disciplines.annotate(material_count=Count("materials")).order_by(
-            "name", "pk"
-        )
+        return disciplines.annotate(
+            material_count=Count(
+                "materials", filter=Q(materials__deleted_at__isnull=True)
+            )
+        ).order_by("name", "pk")
 
 
 class SearchView(TitleMixin, TemplateView):
@@ -223,9 +241,11 @@ class DisciplineDeleteView(
 
     def form_valid(self, form):
         files = {}
-        for material in self.object.materials.defer(
-            "search_text", "search_terms"
-        ).prefetch_related("versions"):
+        for material in (
+            Material.all_objects.filter(discipline=self.object)
+            .defer("search_text", "search_terms")
+            .prefetch_related("versions")
+        ):
             for file in [material.file] + [
                 version.file for version in material.versions.all()
             ]:
@@ -301,7 +321,7 @@ class MaterialCreateView(
         form.instance.created_by = self.request.user
         if (
             form.instance.slug
-            and Material.objects.filter(
+            and Material.all_objects.filter(
                 discipline=form.instance.discipline, slug=form.instance.slug
             ).exists()
         ):
@@ -345,6 +365,7 @@ class MaterialMetadataView(
             update_fields=["title", "description", "license", "updated_at"]
         )
         form.save_tags()
+        record_event(self.request, self.object, "Изменение карточки")
         messages.success(self.request, "Изменения сохранены.")
         return redirect(self.object)
 
@@ -376,6 +397,11 @@ class MaterialDetailView(TitleMixin, DetailView):
         context = super().get_context_data(**kwargs)
         context["discipline"] = self.object.discipline
         context["can_edit"] = can_edit(self.request.user)
+        if self.request.method == "GET":
+            Material.objects.filter(pk=self.object.pk).update(
+                views_count=F("views_count") + 1
+            )
+            self.object.views_count += 1
         context["latest_url"] = self.request.build_absolute_uri(
             self.object.get_latest_download_url()
         )
@@ -394,7 +420,10 @@ class MaterialLatestDownloadView(View):
         if not material.latest_version:
             raise Http404("Версия не найдена.")
         return serve_version(
-            material, material.latest_version, inline=request.GET.get("download") != "1"
+            material,
+            material.latest_version,
+            inline=request.GET.get("download") != "1",
+            count_download=request.method == "GET",
         )
 
 
@@ -419,6 +448,7 @@ class MaterialVersionDownloadView(View):
             material,
             get_object_or_404(MaterialVersion, material=material, version=version),
             inline=request.GET.get("download") != "1",
+            count_download=request.method == "GET",
         )
 
 
@@ -475,6 +505,14 @@ class MaterialDeleteView(
     model = Material
     template_name = "catalog/material_confirm_delete.html"
     title = "Удаление материала"
+
+    @transaction.atomic
+    def form_valid(self, form):
+        self.object.deleted_at = timezone.now()
+        self.object.save(update_fields=["deleted_at"])
+        record_event(self.request, self.object, "Перенос в корзину")
+        messages.success(self.request, "Материал перемещён в корзину дисциплины.")
+        return redirect(self.get_success_url())
 
     def get_queryset(self):
         return Material.objects.filter(discipline__slug=self.kwargs["slug"])

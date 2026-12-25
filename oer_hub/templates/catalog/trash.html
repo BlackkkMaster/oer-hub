@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="{{ discipline.get_absolute_url }}">← {{ discipline.name }}</a>
+<h1 class="h2 mt-3">Корзина</h1>
+<p>После восстановления прежние ссылки снова заработают. При удалении дисциплины корзина удаляется вместе с ней.</p>
+<div class="list-group">
+{% for item in items %}
+    <form method="post" class="list-group-item d-flex align-items-center gap-2 flex-wrap">
+        {% csrf_token %}
+        <div class="me-auto"><strong>{{ item.title }}</strong>
+            <div class="text-muted small">{{ item.deleted_at|date:"d.m.Y H:i" }} · {% if item.semester %}Семестр {{ item.semester }}{% else %}Общие материалы{% endif %} {{ item.folder }}</div>
+        </div>
+        <button class="btn btn-outline-primary" name="material" value="{{ item.pk }}">Восстановить</button>
+    </form>
+{% empty %}<p class="list-group-item">Корзина пуста.</p>{% endfor %}
+</div>
+{% endblock %}

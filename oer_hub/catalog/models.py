@@ -105,7 +105,17 @@ class Tag(NamedModel):
         ordering = ["name"]
 
 
+class ActiveMaterials(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class Material(TimeStampedModel):
+    objects = ActiveMaterials()
+    all_objects = models.Manager()
+    deleted_at = models.DateTimeField(null=True, blank=True, editable=False)
+    views_count = models.PositiveBigIntegerField(default=0, editable=False)
+    downloads_count = models.PositiveBigIntegerField(default=0, editable=False)
     discipline = models.ForeignKey(
         Discipline,
         on_delete=models.CASCADE,
@@ -191,7 +201,7 @@ class Material(TimeStampedModel):
             candidate = base
             number = 2
             while candidate in self.reserved_slugs or (
-                Material.objects.filter(
+                Material.all_objects.filter(
                     discipline_id=self.discipline_id, slug=candidate
                 )
                 .exclude(pk=self.pk)
@@ -292,6 +302,12 @@ class MaterialVersion(TimeStampedModel):
     def file_size_display(self):
         return format_file_size(self.file_size)
 
+    @property
+    def is_text(self):
+        from gitea.services import TEXT_EXTENSIONS
+
+        return self.extension.lower() in TEXT_EXTENSIONS
+
     def __str__(self):
         return f"{self.material.title} — {self.version}"
 
@@ -304,3 +320,16 @@ def format_file_size(size):
     if size < 1024 * 1024:
         return f"{size / 1024:.1f} КБ"
     return f"{size / (1024 * 1024):.1f} МБ"
+
+
+class CatalogEvent(models.Model):
+    discipline = models.ForeignKey(Discipline, on_delete=models.CASCADE)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    action = models.CharField(max_length=100)
+    title = models.CharField(max_length=255)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]

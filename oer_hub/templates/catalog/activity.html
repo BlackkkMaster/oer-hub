@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="{{ discipline.get_absolute_url }}">← {{ discipline.name }}</a>
+<h1 class="h2 mt-3">Журнал материалов</h1>
+<div class="list-group">
+{% for date, actor, action, name in rows %}
+    <div class="list-group-item">
+        <strong>{{ name }}</strong> · {{ action }}
+        <div class="text-muted small">{{ date|date:"d.m.Y H:i" }} · {{ actor.display_name_short|default:"Автор не указан" }}</div>
+    </div>
+{% empty %}<p class="list-group-item">Событий пока нет.</p>{% endfor %}
+</div>
+{% if page.has_other_pages %}
+<nav class="d-flex gap-3 mt-3 justify-content-center" aria-label="Страницы журнала">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Назад</a>{% endif %}
+    {{ page.number }} из {{ page.paginator.num_pages }}
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Далее</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}
