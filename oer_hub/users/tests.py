@@ -113,7 +113,7 @@ class TeacherAccountTests(TestCase):
             callback = self.client.get(
                 reverse("users:oauth_callback"), {"state": state, "code": "code"}
             )
-        self.assertRedirects(callback, reverse("users:profile"))
+        self.assertRedirects(callback, reverse("homepage:index"))
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
 
     @patch.dict(
@@ -160,7 +160,7 @@ class TeacherAccountTests(TestCase):
                 reverse("users:oauth_callback"),
                 {"state": first_state, "code": "first-code"},
             )
-        self.assertRedirects(response, reverse("users:profile"))
+        self.assertRedirects(response, reverse("homepage:index"))
 
     @patch("users.views.get_external_base_url", return_value="http://testserver:3000")
     def test_logout_clears_gitea_browser_cookie(self, _external_url):
@@ -193,3 +193,41 @@ class TeacherAccountTests(TestCase):
         self.assertContains(response, "Git может оставаться доступным", status_code=502)
         self.assertNotIn("_auth_user_id", self.client.session)
         self.assertNotIn("i_like_gitea", response.cookies)
+
+    @patch.dict(
+        "os.environ",
+        {
+            "OER_HUB_PUBLIC_URL": "http://localhost:8000",
+            "GITEA_OAUTH_CLIENT_ID": "client",
+            "GITEA_OAUTH_CLIENT_SECRET": "secret",
+        },
+    )
+    def test_alias_login_sets_session_only_on_callback_host(self):
+        response = self.client.get(
+            "/users/login/?next=/catalog/", HTTP_HOST="127.0.0.1:8000"
+        )
+        self.assertEqual(
+            response.url, "http://localhost:8000/users/login/?next=/catalog/"
+        )
+        self.assertFalse(response.cookies)
+        start = self.client.get(
+            "/users/login/?next=/catalog/", HTTP_HOST="localhost:8000"
+        )
+        params = parse_qs(urlparse(start.url).query)
+        self.assertEqual(
+            params["redirect_uri"], ["http://localhost:8000/users/login/callback/"]
+        )
+        state = params["state"][0]
+        self.assertEqual(self.client.session["gitea_oauth_pending"][state], "/catalog/")
+        self.assertIn("no-store", start["Cache-Control"])
+        callback = reverse("users:oauth_callback")
+        cancelled = self.client.get(
+            callback,
+            {"state": state, "error": "access_denied"},
+            HTTP_HOST="localhost:8000",
+        )
+        self.assertEqual(cancelled.url, "/")
+        replay = self.client.get(
+            callback, {"state": state, "code": "code"}, HTTP_HOST="localhost:8000"
+        )
+        self.assertEqual(replay.status_code, 400)

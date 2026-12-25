@@ -11,8 +11,10 @@ from django.contrib.auth.views import LoginView
 from django.http import HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
+from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
+from django.views.decorators.cache import never_cache
 from django.views.generic import CreateView, TemplateView
 from gitea.client import GiteaAPIError, GiteaClient
 from gitea.services import get_external_base_url, grant_discipline_access
@@ -31,8 +33,16 @@ def oauth_error(request, message):
     return render(request, "users/oauth_error.html", {"message": message}, status=400)
 
 
+@method_decorator(never_cache, name="dispatch")
 class UserLoginView(View):
     def get(self, request):
+        # The session cookie must be set on the host that receives the callback.
+        public_url = os.getenv("OER_HUB_PUBLIC_URL", "").rstrip("/")
+        if (
+            public_url
+            and urlsplit(public_url).netloc.lower() != request.get_host().lower()
+        ):
+            return redirect(public_url + request.get_full_path())
         client_id = os.getenv("GITEA_OAUTH_CLIENT_ID", "")
         if not client_id or not os.getenv("GITEA_OAUTH_CLIENT_SECRET", ""):
             return HttpResponseBadRequest("Единый вход пока не настроен.")
@@ -58,18 +68,24 @@ class UserLoginView(View):
         return redirect(f"{get_external_base_url()}/login/oauth/authorize?{query}")
 
 
+@method_decorator(never_cache, name="dispatch")
 class OAuthCallbackView(View):
     def get(self, request):
         state = request.GET.get("state", "")
         code = request.GET.get("code", "")
         pending = request.session.get("gitea_oauth_pending", {})
-        if not state or state not in pending or not code:
+        if not state or state not in pending:
             return oauth_error(
                 request,
-                "Срок попытки входа истёк или она уже завершена. Начните вход снова.",
+                "Не удалось подтвердить вход. Повторите попытку в том же браузере.",
             )
         next_url = pending.pop(state)
         request.session["gitea_oauth_pending"] = pending
+        if not code:
+            if request.GET.get("error") == "access_denied":
+                messages.info(request, "Вход отменён.")
+                return redirect("homepage:index")
+            return oauth_error(request, "Gitea не вернула код входа.")
         try:
             client = GiteaClient()
             tokens = client.exchange_oauth_code(
@@ -92,7 +108,7 @@ class OAuthCallbackView(View):
         ):
             return oauth_error(request, "Учётная запись преподавателя не найдена.")
         login(request, user, backend="users.backends.AuthBackend")
-        return redirect(next_url or "users:profile")
+        return redirect(next_url or "homepage:index")
 
 
 class AdminLoginView(TitleMixin, LoginView):
@@ -142,7 +158,7 @@ class SignupView(TitleMixin, CreateView):
     form_class = SignupForm
     template_name = "users/signup.html"
     title = "Регистрация преподавателя"
-    success_url = reverse_lazy("users:profile")
+    success_url = reverse_lazy("homepage:index")
 
     def form_valid(self, form):
         data = form.cleaned_data
