@@ -1,11 +1,9 @@
+{% load static %}
 <nav class="navbar navbar-expand-xl bg-white border-bottom">
     <div class="container">
         <a class="navbar-brand fw-semibold" href="{% url 'homepage:index' %}">
-            <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
-                <rect width="40" height="40" rx="11" fill="#2157d7"/>
-                <path d="M8 10q6-1 12 3 6-4 12-3v18q-6-1-12 3-6-4-12-3zM20 13v18" stroke="white" fill="none" stroke-width="2" stroke-linejoin="round"/>
-            </svg>
-            <span>Кафедра высшей математики 3<small>РТУ МИРЭА · OER Hub</small></span></a>
+            <img class="university-mark" src="{% static 'img/mirea.png' %}" width="54" height="54" alt="">
+            <span>Кафедра высшей математики 3<small>РТУ МИРЭА · OER HUB</small></span></a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-controls="mainNavbar" aria-expanded="false" aria-label="Меню">
             <span class="navbar-toggler-icon"></span>
         </button>

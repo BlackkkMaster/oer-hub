@@ -40,6 +40,7 @@
 - Both upload forms share material_form.html and material_upload.js. Require a single nonempty file up to 50 MiB and validate it server-side. The suggested slug is a preview. Submit a blank value for automatic deduplication and preserve manual entries. Reserve create/search for catalog routes and upload for material routes.
 - Migration 0005 adds an optional license. Never infer a license from publication. Teacher metadata edits change title, description, tags and license only. Preserve the URL, file, Git path, authors and version history. Reindex changed text.
 - Serve files via permission-checked catalog routes. Do not mount MEDIA_ROOT publicly. Enable the optional developer toolbar only with both DJANGO_DEBUG and DJANGO_DEBUG_TOOLBAR.
+- Use static_dev/img/mirea.png, the original transparent university emblem from the provided Word template, in the header and as the favicon. Keep the department name visible on narrow screens.
 - Shared styles are in static_dev/css/hub.css. Use the styles and scripts blocks for page-specific assets. Check small screens down to 320px and keyboard controls.
 
 ## Recovery and reader tools
@@ -75,3 +76,5 @@ cd oer_hub && ../.venv/bin/python manage.py test
 ```
 
 Browser check with Node, Playwright and Chrome installed: run `.venv/bin/python oer_hub/manage.py test catalog.browser_checks` from the repository root. CI uses BROWSER_CHANNEL=chromium. The test uses a disposable database and mocks the outbound Git upload. Run `.venv/bin/python scripts/load_catalog.py` for isolated in-process timing. The production smoke test uses a random Compose project and destroys only its own volumes.
+
+The production smoke test also provisions a temporary Gitea admin, exercises a real signed webhook and two LFS-backed PDFs, simulates a missed update, reconciles twice, and compares historical bytes again after backup restoration. Run scripts/check_gitea.py only through scripts/smoke_prod.py. Keep the Compose webhook allowlist scoped to web-dev and web-prod.

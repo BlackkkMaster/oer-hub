@@ -10,6 +10,9 @@ async function scenario(browser) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(SUBJECT + "materials/batch/upload/");
+    const logo = await page.locator(".university-mark").evaluate(img => img.currentSrc);
+    assert.ok(await page.locator(".university-mark").evaluate(img => img.naturalWidth > 0));
+    assert.equal(await page.locator('link[rel="icon"]').evaluate(link => link.href), logo);
     await page.fill("#id_semester", "2");
     await page.fill("#id_folder", "Лекции");
     await page.setInputFiles("#batch-files", [1,2].map(n => ({

@@ -12,6 +12,8 @@
     min-width: 0;
 }
 
+#tree-tools { width:min(100%, 30rem); }
+#tree-tools #tree-query { flex:1 1 12rem; }
 .tree-semester {
     border: 1px solid var(--bs-border-color);
     border-radius: .75rem;
@@ -70,7 +72,7 @@
 
 @media (max-width: 575px) {
     #tree-tools { width: 100%; }
-    #tree-query, #discipline-git-link { flex-basis: 100%; }
+    #tree-tools #tree-query, #discipline-git-link { flex-basis: 100%; }
     .tree-folder > summary { padding-left: 1.5rem; }
     .tree-item, .tree-folder .tree-item { padding: .75rem; }
     .discipline-actions .btn-sm { min-height: 2.5rem; display: inline-flex; align-items: center; gap: .25rem; }

@@ -1,14 +1,16 @@
 <div class="subjects">
     {% for discipline in disciplines %}
         <a class="subject" href="{{ discipline.get_absolute_url }}">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V6a3 3 0 0 1 3-3h14v18H6a2 2 0 0 1 0-4h14M8 8h7M8 12h4"/></svg>
+            <span class="subject-symbol" aria-hidden="true">
+                {% if "анализ" in discipline.name|lower %}∫{% elif "алгебр" in discipline.name|lower %}∑{% else %}ƒ{% endif %}
+            </span>
             <span>
                 {% if not discipline.is_published %}<span class="badge text-bg-warning">Черновик</span>{% endif %}
                 <strong>{{ discipline.name }}</strong>
                 {% if discipline.description %}<small>{{ discipline.description|truncatewords:20 }}</small>{% endif %}
                 <small>Материалов: {{ discipline.material_count }}</small>
             </span>
-            <span class="ms-auto" aria-hidden="true">→</span>
+            <span class="ms-auto subject-arrow" aria-hidden="true">→</span>
         </a>
     {% empty %}
         <p class="text-muted">Пока нет доступных дисциплин.</p>
