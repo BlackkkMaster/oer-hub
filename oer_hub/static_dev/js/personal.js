@@ -1,10 +1,11 @@
 (() => {
     const bookmark = document.getElementById("bookmark");
     const panel = document.getElementById("personal");
-    if (!bookmark && !panel) return;
+    const actions = document.querySelectorAll("[data-recent-id]");
+    if (!bookmark && !panel && !actions.length) return;
 
     const prefix = "oer.reader." + document.body.dataset.reader + ".";
-    const status = document.getElementById("bookmark-status") || panel.querySelector("[role=status]");
+    const status = document.getElementById("bookmark-status") || panel?.querySelector("[role=status]");
     function read(name) {
         try {
             const ids = JSON.parse(localStorage.getItem(prefix + name));
@@ -16,7 +17,7 @@
             localStorage.setItem(prefix + name, JSON.stringify(ids));
             return true;
         } catch {
-            status.textContent = "Не удалось сохранить данные в этом браузере.";
+            if (status) status.textContent = "Не удалось сохранить данные в этом браузере.";
             return false;
         }
     }
@@ -24,6 +25,14 @@
         try { return localStorage.getItem(prefix + "paused") !== "true"; }
         catch { return false; }
     }
+
+    function rememberMaterial(id) {
+        if (remembering()) write("recent", [...new Set([id, ...read("recent")])].slice(0, 10));
+    }
+    for (const action of actions) {
+        action.addEventListener("click", () => rememberMaterial(action.dataset.recentId));
+    }
+    if (!bookmark && !panel) return;
 
     if (bookmark) {
         const id = bookmark.dataset.id;
@@ -46,7 +55,7 @@
         bookmark.hidden = false;
         window.addEventListener("pageshow", () => {
             sync();
-            if (remembering()) write("recent", [...new Set([id, ...read("recent")])].slice(0, 10));
+            rememberMaterial(id);
         });
         window.addEventListener("storage", sync);
         return;

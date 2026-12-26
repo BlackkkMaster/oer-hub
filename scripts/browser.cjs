@@ -32,6 +32,39 @@ async function scenario(browser) {
     for (const width of [320, 1280]) {
         await page.setViewportSize({width, height: 900});
         await page.goto(SUBJECT);
+        if (width === 320) await page.click(".tree-folder > summary");
+        assert.equal(await page.locator(".tree-folder[open]").count(), 0);
+        await page.fill("#tree-query", "введ лекции");
+        assert.equal(await page.locator(".tree-item:visible").count(), 1);
+        await page.fill("#tree-query", "");
+        assert.equal(await page.locator(".tree-folder[open]").count(), 0);
+        await page.fill("#tree-query", "матрица");
+        await page.getByText("В списке совпадений нет").waitFor();
+        await page.press("#tree-query", "Enter");
+        await page.locator("article mark").nth(1).waitFor();
+        assert.equal(await page.inputValue("#id_discipline"), SUBJECT.split("/")[2]);
+        assert.equal(await page.inputValue("#id_q"), "матрица");
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        const [file] = await Promise.all([
+            page.waitForEvent("download"),
+            page.locator("article [data-recent-id]").first().click(),
+        ]);
+        assert.equal(await file.failure(), null);
+        await page.goto("/");
+        await page.click("#recent summary");
+        await page.locator("#recent a").first().waitFor();
+        await page.uncheck("#remember-history");
+        await page.goto(SUBJECT);
+        await page.fill("#tree-query", "введ");
+        await Promise.all([
+            page.waitForEvent("download"),
+            page.locator(".tree-item:visible [data-recent-id]").click(),
+        ]);
+        await page.goto("/");
+        assert.equal(await page.isChecked("#remember-history"), false);
+        assert.equal(await page.isVisible("#recent"), false);
+        await page.check("#remember-history");
+        await page.goto(SUBJECT);
         await page.fill("#tree-query", "введ");
         assert.equal(await page.locator(".tree-item:visible").count(), 1);
         await page.getByText("Введение", {exact:true}).click();

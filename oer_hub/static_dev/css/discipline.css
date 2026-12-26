@@ -1,5 +1,5 @@
 .discipline-actions,
-#tree-tools:not([hidden]) {
+#tree-tools {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -68,7 +68,14 @@
 .tree-folder .tree-item { padding-left: 3.45rem; }
 .tree-semester summary:hover, .tree-item:hover { background: #f5f8fc; }
 .tree-semester summary:focus-visible { outline: 3px solid var(--bs-primary); }
-#tree-status:not(:empty) { margin-bottom: 1rem; }
+#tree-feedback:not([hidden]) {
+    flex-basis: 100%;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+}
 
 @media (max-width: 575px) {
     #tree-tools { width: 100%; }

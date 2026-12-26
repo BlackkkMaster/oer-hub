@@ -7,6 +7,7 @@ from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
 
+from catalog.ordering import natural_key
 from catalog.validators import semver_sort_key
 
 RUSSIAN_LATIN = str.maketrans(
@@ -123,6 +124,7 @@ class Material(TimeStampedModel):
         verbose_name="дисциплина",
     )
     title = models.CharField("название материала", max_length=255)
+    title_sort = models.TextField(default="", editable=False)
     slug = models.SlugField("постоянный идентификатор", max_length=120, blank=True)
     semester = models.PositiveSmallIntegerField("номер семестра", null=True, blank=True)
     folder = models.CharField("папка внутри семестра", max_length=255, blank=True)
@@ -181,8 +183,15 @@ class Material(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         update_fields = kwargs.get("update_fields")
-        if update_fields is None or {"title", "description", "search_text"} & set(
-            update_fields
+        if update_fields is not None:
+            update_fields = kwargs["update_fields"] = set(update_fields)
+        if update_fields is None or "title" in update_fields:
+            self.title_sort = natural_key(self.title)
+            if update_fields is not None:
+                update_fields.add("title_sort")
+        if (
+            update_fields is None
+            or {"title", "description", "search_text"} & update_fields
         ):
             from catalog.search_terms import indexed_terms
 
@@ -190,7 +199,7 @@ class Material(TimeStampedModel):
                 self.title, self.description, self.search_text
             )
             if update_fields is not None:
-                kwargs["update_fields"] = set(update_fields) | {"search_terms"}
+                update_fields.add("search_terms")
         self.folder = "/".join(
             part.strip()
             for part in self.folder.replace("\\", "/").split("/")

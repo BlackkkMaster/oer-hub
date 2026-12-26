@@ -1,0 +1,5 @@
+{% if material.extension == "PDF" %}
+<a data-recent-id="{{ material.pk }}" href="{% url 'catalog:material_preview' discipline.slug material.slug %}" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">{% include "includes/icons/file_text.svg" %} Открыть PDF<span class="visually-hidden"> «{{ material.title }}» в новой вкладке</span></a>
+{% else %}
+<a data-recent-id="{{ material.pk }}" href="{{ material.get_latest_download_url }}" class="btn btn-outline-primary btn-sm">{% include "includes/icons/download.svg" %} Скачать<span class="visually-hidden"> «{{ material.title }}»</span></a>
+{% endif %}

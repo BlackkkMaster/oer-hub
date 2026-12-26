@@ -2,13 +2,13 @@ import re
 
 import snowballstemmer
 
-RUSSIAN_STEMMER = snowballstemmer.stemmer("russian")
 WORD_PATTERN = re.compile(r"[\w]+", re.UNICODE)
 
 
 def stems(text):
     words = WORD_PATTERN.findall(text.casefold().replace("ё", "е"))
-    return RUSSIAN_STEMMER.stemWords(words)
+    # Snowball mutates a scratch buffer. Do not share it between requests.
+    return snowballstemmer.stemmer("russian").stemWords(words)
 
 
 def indexed_terms(*parts):

@@ -1,4 +1,3 @@
-import re
 from io import BytesIO
 from urllib.parse import urlsplit
 
@@ -35,6 +34,7 @@ from catalog.forms import (
     MaterialVersionForm,
 )
 from catalog.models import CatalogEvent, Discipline, Material, MaterialVersion
+from catalog.ordering import natural_key
 from catalog.search import search_context
 from catalog.text_extract import index_local_material
 
@@ -65,12 +65,6 @@ def visible_discipline(request, slug):
 
 
 def build_material_tree(materials):
-    def natural_key(value):
-        return tuple(
-            (1, int(part)) if part.isdigit() else (0, part.casefold())
-            for part in re.split(r"(\d+)", value)
-        )
-
     groups = {}
     for material in materials:
         groups.setdefault(material.semester, {}).setdefault(
@@ -88,7 +82,7 @@ def build_material_tree(materials):
                         "materials": sorted(
                             folders[name],
                             key=lambda material: (
-                                natural_key(material.title),
+                                material.title_sort,
                                 material.pk,
                             ),
                         ),

@@ -53,13 +53,17 @@
     <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
         <h2 class="h4 mb-0 me-auto" id="materials-title">Материалы <span class="badge text-bg-secondary">{{ material_count }}</span></h2>
         {% if material_count %}
-        <div id="tree-tools" hidden>
-            <input id="tree-query" type="search" class="form-control" placeholder="Название, папка или автор" aria-label="Фильтр по названию, папке или автору">
-            <button type="button" class="btn btn-outline-secondary text-nowrap" id="tree-toggle">Развернуть всё</button>
-        </div>
+        <form id="tree-tools" action="{% url 'catalog:search' %}" method="get" role="search" aria-label="Поиск по дисциплине">
+            <input type="hidden" name="discipline" value="{{ discipline.slug }}">
+            <input id="tree-query" type="search" class="form-control" name="q" maxlength="160" placeholder="Поиск по дисциплине" aria-label="Поиск по дисциплине">
+            <button type="button" class="btn btn-outline-secondary text-nowrap" id="tree-toggle" hidden>Развернуть всё</button>
+            <div id="tree-feedback">
+                <span role="status" id="tree-status" class="text-muted small"></span>
+                <button type="submit" class="btn btn-link btn-sm p-0">Искать в файлах дисциплины</button>
+            </div>
+        </form>
         {% endif %}
     </div>
-    <div role="status" id="tree-status" class="text-muted"></div>
     {% for group in material_tree %}
     <details class="tree-semester mb-3" data-key="{{ group.number|default:'common' }}" {% if forloop.first or material_count <= 15 %}open{% endif %}>
         <summary>
@@ -71,7 +75,7 @@
         </div>
         {% for folder in group.folders %}
             {% if folder.name %}
-            <details class="tree-folder" data-key="{{ group.number|default:'common' }}-{{ forloop.counter }}" {% if group.count <= 15 %}open{% endif %}>
+            <details class="tree-folder" data-key="{{ group.number|default:'common' }}:{{ folder.name }}" {% if group.count <= 15 %}open{% endif %}>
                 <summary>
                     <span>{{ folder.name }}</span>
                     <span class="badge text-bg-light border ms-auto">{{ folder.materials|length }}</span>
@@ -91,11 +95,7 @@
                         {% endwith %}
                     </div>
                     <div class="discipline-actions">
-                        {% if material.extension == "PDF" %}
-                        <a href="{% url 'catalog:material_preview' discipline.slug material.slug %}" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">{% include "includes/icons/file_text.svg" %} Открыть PDF<span class="visually-hidden"> «{{ material.title }}» в новой вкладке</span></a>
-                        {% else %}
-                        <a href="{{ material.get_latest_download_url }}" class="btn btn-outline-primary btn-sm">{% include "includes/icons/download.svg" %} Скачать<span class="visually-hidden"> «{{ material.title }}»</span></a>
-                        {% endif %}
+                        {% include "includes/material_action.html" %}
                         {% if can_edit %}
                         <a href="{% url 'catalog:material_version_create' discipline.slug material.slug %}" class="btn btn-link btn-sm text-decoration-none">{% include "includes/icons/plus.svg" %} Новая версия<span class="visually-hidden"> «{{ material.title }}»</span></a>
                         {% endif %}

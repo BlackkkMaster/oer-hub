@@ -39,16 +39,23 @@
     <h2 class="h5 mb-3">Материалы <span class="badge text-bg-secondary">{{ materials.paginator.count }}</span></h2>
     <div class="list-group shadow-sm">
         {% for material in materials %}
-        <article class="list-group-item py-3 text-break">
-            <div class="small text-muted mb-1">
-                {{ material.discipline.name }} · {% if material.semester %}Семестр {{ material.semester }}{% else %}Общие материалы{% endif %}{% if material.folder %} · {{ material.folder }}{% endif %}
-                {% if not material.discipline.is_published %}<span class="badge text-bg-secondary">Черновик</span>{% endif %}
+        <article class="list-group-item py-3 text-break d-flex flex-column flex-sm-row gap-2 gap-sm-4 align-items-start">
+            <div class="flex-grow-1">
+                <div class="small text-muted mb-1">
+                    {{ material.discipline.name }} · {% if material.semester %}Семестр {{ material.semester }}{% else %}Общие материалы{% endif %}{% if material.folder %} · {{ material.folder }}{% endif %}
+                    {% if not material.discipline.is_published %}<span class="badge text-bg-secondary">Черновик</span>{% endif %}
+                </div>
+                <h3 class="h6 mb-0"><a href="{{ material.get_absolute_url }}">{{ material.title }}</a></h3>
+                {% if material.excerpt %}<p class="mb-0 mt-1 small">{{ material.excerpt }}</p>{% endif %}
+                {% for tag in material.tags.all %}
+                    <a class="badge rounded-pill bg-primary-subtle text-primary-emphasis text-decoration-none text-wrap mt-2" href="{% querystring q=tag.name page=None %}">{{ tag.name }}</a>
+                {% endfor %}
             </div>
-            <h3 class="h6 mb-0"><a href="{{ material.get_absolute_url }}">{{ material.title }}</a></h3>
-            {% if material.excerpt %}<p class="mb-0 mt-1 small">{{ material.excerpt }}</p>{% endif %}
-            {% for tag in material.tags.all %}
-                <a class="badge rounded-pill bg-primary-subtle text-primary-emphasis text-decoration-none text-wrap mt-2" href="{% querystring q=tag.name page=None %}">{{ tag.name }}</a>
-            {% endfor %}
+            {% if material.latest_version %}
+            <div class="flex-shrink-0 align-self-sm-center">
+                {% include "includes/material_action.html" with discipline=material.discipline %}
+            </div>
+            {% endif %}
         </article>
         {% endfor %}
     </div>

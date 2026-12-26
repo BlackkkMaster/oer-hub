@@ -3,7 +3,8 @@ import re
 from django import forms
 from django.core.paginator import Paginator
 from django.db import connection
-from django.db.models import Case, Q, When
+from django.db.models import Case, F, Q, When
+from django.utils.html import format_html, format_html_join
 
 from catalog.models import Discipline, Material
 from catalog.search_terms import stems
@@ -71,26 +72,69 @@ def search_materials(materials, query):
         for stem in set(stems(query)):
             stemmed &= Q(search_terms__contains=f" {stem} ")
         matches |= stemmed
-    relevance = Case(When(title, then=0), When(tag, then=1), default=2)
-    return materials.filter(matches).order_by(relevance, "title", "pk")
+    exact = (
+        Q(title__iregex=f"^{re.escape(query)}$")
+        if connection.vendor == "sqlite"
+        else Q(title__iexact=query)
+    )
+    relevance = Case(
+        When(exact, then=0),
+        When(title, then=1),
+        When(tag, then=2),
+        default=3,
+    )
+    return materials.filter(matches).order_by(
+        relevance, F("semester").asc(nulls_last=True), "title_sort", "pk"
+    )
 
 
-def excerpt(material, query):
-    text = material.search_text
-    if text and query:
-        match = re.search(re.escape(query), text, re.IGNORECASE)
+def excerpt_pattern(query):
+    if not query:
+        return None
+    # Prefer the literal phrase, then whole inflected words. All input is literal.
+    roots = sorted(
+        {word for word in stems(query) if len(word) >= 3}, key=len, reverse=True
+    )
+    alternatives = [re.escape(query)]
+    if roots:
+        prefixes = "|".join(re.escape(root).replace("е", "[её]") for root in roots)
+        alternatives.append(rf"\b(?:{prefixes})\w*")
+    return re.compile("(" + "|".join(alternatives) + ")", re.IGNORECASE)
+
+
+def excerpt(material, query, pattern):
+    if not pattern:
+        return material.description[:200]
+    for text in (material.search_text, material.description):
+        match = re.search(re.escape(query), text, re.IGNORECASE) or pattern.search(text)
         if not match:
-            root = max(stems(query), key=len, default="")
-            if root:
-                match = re.search(re.escape(root), text, re.IGNORECASE)
-        if match:
-            start = max(0, match.start() - 70)
-            end = match.end() + 100
-            return (
-                ("…" if start else "")
-                + " ".join(text[start:end].split())
-                + ("…" if end < len(text) else "")
-            )
+            continue
+        start = max(0, match.start() - 70)
+        end = min(len(text), match.start() + 260, match.end() + 100)
+        # Trim partial words at the edges without dropping the actual match.
+        if start:
+            space = text.find(" ", start, match.start())
+            if space != -1:
+                start = space + 1
+        if end < len(text):
+            space = text.rfind(" ", match.end(), end)
+            if space != -1:
+                end = space
+        snippet = " ".join(text[start:end].split())
+        pieces = pattern.split(snippet)
+        return format_html(
+            "{}{}{}",
+            "…" if start else "",
+            format_html_join(
+                "",
+                "{}",
+                (
+                    (format_html("<mark>{}</mark>", part) if i % 2 else part,)
+                    for i, part in enumerate(pieces)
+                ),
+            ),
+            "…" if end < len(text) else "",
+        )
     return material.description[:200]
 
 
@@ -121,15 +165,20 @@ def search_context(params, *, include_drafts):
             )
         materials = search_materials(materials, query)
     else:
-        materials = materials.order_by("semester", "title", "pk")
+        materials = materials.order_by(
+            F("semester").asc(nulls_last=True), "title_sort", "pk"
+        )
 
     results = (
         materials.select_related("discipline")
-        .prefetch_related("tags")
+        .prefetch_related("tags", "versions")
         .defer("search_terms")
     )
+    if not query:
+        results = results.defer("search_text")
     page = Paginator(results, 12).get_page(params.get("page"))
+    pattern = excerpt_pattern(query)
     for material in page.object_list:
-        material.excerpt = excerpt(material, query)
+        material.excerpt = excerpt(material, query, pattern)
     context.update(query=query, materials=page, filtered=bool(discipline or semester))
     return context
