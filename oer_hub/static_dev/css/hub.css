@@ -150,3 +150,52 @@
     .action-menu[open] { flex-basis:100%; }
     .action-menu > div { position:static; min-width:0; box-shadow:none; }
 }
+
+.material-neighbors {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: .75rem;
+    align-items: center;
+}
+.material-neighbors > * { grid-row: 1; }
+.material-neighbors > span { grid-column: 2; }
+.material-neighbors a {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+    padding: .5rem;
+    border-radius: .65rem;
+    justify-self: start;
+    max-width: 100%;
+}
+.material-neighbors a[rel="next"] { grid-column: 3; justify-self: end; text-align: right; }
+.material-neighbors a:hover { background-color: var(--bs-primary-bg-subtle); }
+.material-neighbors small { display: block; font-weight: 400; color: var(--muted); }
+.material-neighbors svg {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+@media (max-width: 575px) {
+    .material-neighbors { gap: .3rem; font-size: .9rem; }
+    .material-neighbors a { padding-inline: 0; gap: .15rem; }
+    .material-neighbors svg { width: .9rem; }
+}
+
+@media (max-width: 480px) {
+    .hub .material-permalink { gap: .5rem; }
+    .hub .input-group.material-permalink > :is(input.form-control,button.btn) {
+        width: 100%;
+        margin-left: 0;
+        border-radius: var(--bs-border-radius);
+        justify-content: center;
+    }
+    .material-actions { width: 100%; }
+    .material-actions > .btn { flex: 1 0 auto; justify-content: center; }
+}

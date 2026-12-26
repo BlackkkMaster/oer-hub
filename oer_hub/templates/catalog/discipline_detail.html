@@ -70,9 +70,7 @@
             {% if group.number %}Семестр {{ group.number }}{% else %}Общие материалы{% endif %}
             <span class="badge text-bg-light border ms-auto">{{ group.count }}</span>
         </summary>
-        <div class="px-3 py-2">
-            <a class="small" href="{% url 'catalog:archive' discipline.slug %}?semester={{ group.number|default:'common' }}">Скачать весь раздел в ZIP</a>
-        </div>
+        {% include "includes/tree_actions.html" with semester=group.number folder="" %}
         {% for folder in group.folders %}
             {% if folder.name %}
             <details class="tree-folder" data-key="{{ group.number|default:'common' }}:{{ folder.name }}" {% if group.count <= 15 %}open{% endif %}>
@@ -80,11 +78,11 @@
                     <span>{{ folder.name }}</span>
                     <span class="badge text-bg-light border ms-auto">{{ folder.materials|length }}</span>
                 </summary>
-                <div class="px-3 py-2"><a class="small" href="{% url 'catalog:archive' discipline.slug %}?semester={{ group.number|default:'common' }}&amp;folder={{ folder.name|urlencode }}">Скачать папку в ZIP</a></div>
+                {% include "includes/tree_actions.html" with semester=group.number folder=folder.name %}
             {% endif %}
             <ul class="list-unstyled mb-0">
             {% for material in folder.materials %}
-                <li class="tree-item">
+                <li class="tree-item" id="material-{{ material.pk }}">
                     <div>
                         <a href="{{ material.get_absolute_url }}" class="fw-semibold link-underline-opacity-0 link-underline-opacity-100-hover">{{ material.title }}</a>
                         {% with latest=material.latest_version %}

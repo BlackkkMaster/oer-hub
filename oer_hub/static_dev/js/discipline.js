@@ -74,7 +74,24 @@
         updateToggle();
     }
     query.addEventListener("input", filter);
-    window.addEventListener("pageshow", filter);
+    function revealMaterial() {
+        const row = document.getElementById(location.hash.slice(1));
+        if (!row?.matches(".tree-item") || !tree.contains(row)) return;
+        if (row.hidden) {
+            query.value = "";
+            filter();
+        }
+        for (const section of sections) {
+            if (section.contains(row)) section.open = true;
+        }
+        row.querySelector("a").focus({preventScroll: true});
+        row.scrollIntoView({block: "center"});
+    }
+    window.addEventListener("pageshow", () => {
+        filter();
+        revealMaterial();
+    });
+    window.addEventListener("hashchange", revealMaterial);
     tools.addEventListener("submit", event => {
         if (!query.value.trim()) event.preventDefault();
     });

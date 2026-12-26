@@ -16,7 +16,11 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 from django.views.generic import TemplateView
-from gitea.services import TEXT_EXTENSIONS, upload_material_to_gitea
+from gitea.services import (
+    TEXT_EXTENSIONS,
+    revision_path_matches,
+    upload_material_to_gitea,
+)
 
 from catalog.models import CatalogEvent, Material, MaterialVersion
 from catalog.text_extract import MAX_INDEX_BYTES, index_local_material
@@ -83,6 +87,13 @@ class RestoreView(TeacherRequiredMixin, View):
         current = item.latest_version
         if current == old or request.POST.get("current") != current.version:
             messages.warning(request, "Проверьте актуальную версию и повторите выбор.")
+            return redirect(item)
+        if not revision_path_matches(item.file_path, old.file.name or old.file_path):
+            messages.error(
+                request,
+                "Формат старой версии отличается от файла в Git. "
+                "Скачайте её из истории и добавьте как отдельный материал.",
+            )
             return redirect(item)
         try:
             content = read_version(old, MAX_INDEX_BYTES)

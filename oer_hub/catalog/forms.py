@@ -1,5 +1,8 @@
+from pathlib import PurePosixPath
+
 from core.mixins import BootstrapFormMixin
 from django import forms
+from gitea.services import revision_path_matches
 
 from catalog.models import Discipline, Material, MaterialVersion, Tag, readable_slug
 from catalog.validators import next_patch_version, normalize_semver, parse_semver
@@ -150,9 +153,30 @@ class MaterialForm(UploadForm, TaggedMaterialForm):
     def clean_current_version(self):
         return normalize_semver(self.cleaned_data["current_version"])
 
+    @classmethod
+    def initial_location(cls, params):
+        """Only the destination may be prefilled by a link into an upload form."""
+        semester = params.get("semester")
+        try:
+            return {
+                "semester": cls.base_fields["semester"].clean(
+                    None if semester == "common" else semester
+                ),
+                "folder": cls.normalize_folder(
+                    cls.base_fields["folder"].clean(params.get("folder"))
+                ),
+            }
+        except forms.ValidationError:
+            return {}
+
     def clean_folder(self):
-        value = self.cleaned_data.get("folder", "").replace("\\", "/")
-        parts = [part.strip() for part in value.split("/") if part.strip()]
+        return self.normalize_folder(self.cleaned_data["folder"])
+
+    @staticmethod
+    def normalize_folder(value):
+        parts = [
+            part.strip() for part in value.replace("\\", "/").split("/") if part.strip()
+        ]
         if any(part in {".", ".."} for part in parts):
             raise forms.ValidationError("Укажите обычное название папки.")
         return "/".join(parts)
@@ -172,6 +196,22 @@ class MaterialVersionForm(UploadForm):
             self.fields["version"].initial = next_patch_version(
                 material.current_version_label
             )
+
+            suffix = PurePosixPath(material.file_path).suffix
+            if suffix:
+                self.fields["file"].help_text = f"Файл {suffix} размером до 50 МБ."
+                self.fields["file"].widget.attrs["accept"] = suffix
+
+    def clean_file(self):
+        uploaded = super().clean_file()
+        if self.material and not revision_path_matches(
+            self.material.file_path, uploaded.name
+        ):
+            raise forms.ValidationError(
+                "У новой версии должен быть тот же формат, что у файла в Git. "
+                "Другой формат можно добавить как отдельный материал."
+            )
+        return uploaded
 
     def clean_version(self):
         version = normalize_semver(self.cleaned_data["version"])

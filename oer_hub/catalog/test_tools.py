@@ -136,3 +136,15 @@ class MaterialToolsTests(TestCase):
         self.assertContains(
             self.client.get("/catalog/search/", {"q": "матрица"}), self.url
         )
+
+    @patch("catalog.tools.upload_material_to_gitea")
+    def test_restore_with_conflicting_git_path_preserves_history(self, upload):
+        self.item.file_path = "sem1/notes.pdf"
+        self.item.save(update_fields=["file_path"])
+        self.client.force_login(self.actor)
+        result = self.client.post(
+            self.url + "restore/v1.0.0/", {"current": "v2.0.0"}, follow=True
+        )
+        self.assertContains(result, "Формат старой версии отличается")
+        self.assertEqual(self.item.versions.count(), 2)
+        upload.assert_not_called()

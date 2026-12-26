@@ -1,8 +1,16 @@
 {% extends "catalog/material_form.html" %}
 {% block heading %}Новая версия — {{ material.title }}{% endblock %}
 {% block intro %}
-    <p class="text-muted">Сейчас доступна версия <strong>{{ material.current_version_label }}</strong>.
-        После публикации постоянная ссылка откроет новый файл. Предыдущий останется в истории версий.</p>
+    <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+        <span class="badge text-bg-primary">{% if material.semester %}Семестр {{ material.semester }}{% else %}Общие материалы{% endif %}</span>
+        {% if material.folder %}<span class="badge text-bg-light border">{{ material.folder }}</span>{% endif %}
+        {% if material.latest_version %}
+        <a class="small" href="{% url 'catalog:material_version_download' discipline.slug material.slug material.current_version_label %}"{% if material.extension == "PDF" %} target="_blank" rel="noopener"{% endif %}>
+            {% if material.extension == "PDF" %}Открыть PDF{% else %}Скачать{% endif %} {{ material.current_version_label }} · {{ material.file_size_display }}
+        </a>
+        {% endif %}
+    </div>
+    <p class="text-muted">После публикации постоянная ссылка откроет новый файл. Предыдущий останется в истории версий.</p>
 {% endblock %}
 {% block fields %}
     <div class="mb-3">{% include "catalog/upload_field.html" with field=form.version %}</div>

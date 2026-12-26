@@ -36,6 +36,10 @@
 
 ## Catalog workflows
 
+- Keep previous/next navigation inside the same discipline, semester and exact folder. Use active rows in the same natural order and PK tie-break as the tree. The discipline breadcrumb targets #material-<pk>. Reveal that row even inside saved collapsed sections and clear only conflicting filters.
+- Offer “Добавить сюда” to editors beside the section and folder ZIP links. Only semester and folder are valid upload URL defaults. On submit, use the posted destination. Preserve changes when switching to batch upload.
+- When a Git path exists, check the file extension (case-insensitive) and LFS policy before accepting a new version, restoring an old one or writing to Git. Show the semester, folder and current version link in the upload form. Keep historical downloads available even if a legacy format cannot be republished.
+
 - Home lists up to six populated public subjects and the five latest public version uploads. Keep empty subjects reachable in the full catalog. Only editors see drafts in catalog and search. Use annotated counts and defer extracted text outside full-text views.
 - Search accepts q, discipline (slug), semester (number or common) and page. Rank exact titles, partial titles, tags, then other matches. Within each rank order by semester and Material.title_sort before pagination. Refresh the natural key when renaming a material. Escape both highlighted matches and surrounding document text. Keep excerpts, 12 results per page and filters across pagination. Tree filtering matches words in titles, folders and authors locally, with whole numeric tokens. Restore expanded sections by folder name when clearing it. Enter submits the query to full-text search scoped to the current discipline. Share file actions between the tree and results.
 - Both upload forms share material_form.html and material_upload.js. Require a single nonempty file up to 50 MiB and validate it server-side. The suggested slug is a preview. Submit a blank value for automatic deduplication and preserve manual entries. Reserve create/search for catalog routes and upload for material routes.

@@ -1,0 +1,8 @@
+<div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3 px-3 py-2 small">
+    <a href="{% url 'catalog:archive' discipline.slug %}?semester={{ semester|default:'common' }}{% if folder %}&amp;folder={{ folder|urlencode }}{% endif %}">{% if folder %}Скачать папку в ZIP{% else %}Скачать весь раздел в ZIP{% endif %}</a>
+    {% if can_edit %}
+    <a class="d-inline-flex align-items-center gap-1" href="{% url 'catalog:material_upload' discipline.slug %}?semester={{ semester|default:'common' }}{% if folder %}&amp;folder={{ folder|urlencode }}{% endif %}">
+        {% include "includes/icons/plus.svg" %} Добавить сюда<span class="visually-hidden"> — {% if semester %}семестр {{ semester }}{% else %}общие материалы{% endif %}{% if folder %}, {{ folder }}{% endif %}</span>
+    </a>
+    {% endif %}
+</div>

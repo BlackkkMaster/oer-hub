@@ -6,11 +6,25 @@
     const status = document.getElementById("chosen-file");
     const clear = document.getElementById("clear-file");
     const folders = document.getElementById("folder-shortcuts");
+    const batch = document.getElementById("batch-upload-link");
+    if (batch) {
+        const syncDestination = () => {
+            const url = new URL(batch.href);
+            url.searchParams.set("semester", form.elements.semester.value || "common");
+            url.searchParams.set("folder", form.elements.folder.value);
+            batch.href = url.href;
+        };
+        form.elements.semester.addEventListener("input", syncDestination);
+        form.elements.folder.addEventListener("input", syncDestination);
+        batch.addEventListener("click", syncDestination);
+        window.addEventListener("pageshow", syncDestination);
+    }
     if (folders) {
         folders.hidden = false;
         folders.querySelectorAll("button").forEach(button => {
             button.addEventListener("click", () => {
                 form.elements.folder.value = button.dataset.folder;
+                form.elements.folder.dispatchEvent(new Event("input"));
                 form.elements.folder.focus();
             });
         });
@@ -23,6 +37,9 @@
     let suggested = "";
     const update = (message = "") => {
         const file = input.files[0];
+        if (file && input.accept && !file.name.toLowerCase().endsWith(input.accept.toLowerCase())) {
+            message = "Для новой версии выберите файл " + input.accept + ". Другой формат можно добавить как отдельный материал.";
+        }
         if (file && !file.size) message = "Файл пуст. Выберите другой файл.";
         if (file && file.size > Number(input.dataset.maxBytes)) {
             message = "Размер файла превышает 50 МБ. Выберите другой файл.";

@@ -1,3 +1,4 @@
+import logging
 from io import BytesIO
 from urllib.parse import urlsplit
 
@@ -10,6 +11,7 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.views import View
 from django.views.generic import (
     CreateView,
@@ -37,6 +39,8 @@ from catalog.models import CatalogEvent, Discipline, Material, MaterialVersion
 from catalog.ordering import natural_key
 from catalog.search import search_context
 from catalog.text_extract import index_local_material
+
+logger = logging.getLogger(__name__)
 
 
 def record_event(request, material, action):
@@ -289,6 +293,12 @@ class MaterialCreateView(
     template_name = "catalog/material_form.html"
     title = "Новый материал"
 
+    def get_initial(self):
+        initial = super().get_initial()
+        if self.request.method == "GET" and self.request.GET:
+            initial.update(self.form_class.initial_location(self.request.GET))
+        return initial
+
     def get_discipline(self):
         return visible_discipline(self.request, self.kwargs["slug"])
 
@@ -334,9 +344,10 @@ class MaterialCreateView(
         )
         try:
             upload_material_to_gitea(self.object, version)
-        except Exception as exc:
+        except Exception:
+            logger.exception("Git upload failed for version %s", version.pk)
             messages.warning(
-                self.request, f"Материал сохранён, но Git недоступен: {exc}"
+                self.request, "Материал сохранён на сайте. Не удалось обновить Git."
             )
         return response
 
@@ -372,9 +383,9 @@ class MaterialDetailView(TitleMixin, DetailView):
     def get_object(self, queryset=None):
         discipline = visible_discipline(self.request, self.kwargs["slug"])
         return get_object_or_404(
-            Material.objects.select_related(
-                "discipline", "created_by"
-            ).prefetch_related(
+            Material.objects.defer("search_text", "search_terms")
+            .select_related("discipline", "created_by")
+            .prefetch_related(
                 Prefetch(
                     "versions",
                     queryset=MaterialVersion.objects.select_related("created_by"),
@@ -387,9 +398,33 @@ class MaterialDetailView(TitleMixin, DetailView):
     def get_title(self):
         return self.object.title
 
+    def section_navigation(self):
+        item = self.object
+        siblings = (
+            Material.objects.filter(
+                discipline_id=item.discipline_id,
+                semester=item.semester,
+                folder=item.folder,
+            )
+            .order_by()
+            .values("pk", "title", "slug", "title_sort")
+        )
+        # Use the same collation as the tree, independent of the database locale.
+        rows = sorted(siblings, key=lambda row: (row["title_sort"], row["pk"]))
+        for index, row in enumerate(rows):
+            if row["pk"] == item.pk and len(rows) > 1:
+                return {
+                    "previous": rows[index - 1] if index else None,
+                    "next": rows[index + 1] if index + 1 < len(rows) else None,
+                    "position": index + 1,
+                    "count": len(rows),
+                }
+        return None
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["discipline"] = self.object.discipline
+        context["section"] = self.section_navigation()
         context["can_edit"] = can_edit(self.request.user)
         if self.request.method == "GET":
             Material.objects.filter(pk=self.object.pk).update(
@@ -454,38 +489,44 @@ class MaterialVersionCreateView(
     template_name = "catalog/material_version_form.html"
     title = "Новая версия"
 
-    def get_material(self):
+    @cached_property
+    def material(self):
         discipline = visible_discipline(self.request, self.kwargs["slug"])
         return get_object_or_404(
-            Material, discipline=discipline, slug=self.kwargs["material_slug"]
+            Material.objects.select_related("discipline").prefetch_related("versions"),
+            discipline=discipline,
+            slug=self.kwargs["material_slug"],
         )
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        kwargs["material"] = self.get_material()
+        kwargs["material"] = self.material
         return kwargs
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["material"] = self.get_material()
+        context["material"] = self.material
         context["discipline"] = context["material"].discipline
         return context
 
     def form_valid(self, form):
-        material = self.get_material()
+        material = self.material
         form.instance.material = material
         form.instance.created_by = self.request.user
         response = super().form_valid(form)
         material.current_version = self.object.version
         material.file = self.object.file
         material.file_size = self.object.file_size
-        material.save(update_fields=["current_version", "file", "file_size"])
+        material.save(
+            update_fields=["current_version", "file", "file_size", "updated_at"]
+        )
         index_local_material(material)
         try:
             upload_material_to_gitea(material, self.object)
-        except Exception as exc:
+        except Exception:
+            logger.exception("Git upload failed for version %s", self.object.pk)
             messages.warning(
-                self.request, f"Версия сохранена, но Git недоступен: {exc}"
+                self.request, "Версия сохранена на сайте. Не удалось обновить Git."
             )
         return response
 

@@ -84,3 +84,9 @@
     .tree-item, .tree-folder .tree-item { padding: .75rem; }
     .discipline-actions .btn-sm { min-height: 2.5rem; display: inline-flex; align-items: center; gap: .25rem; }
 }
+
+.tree-item:target {
+    box-shadow: inset 4px 0 var(--accent);
+    background-color: var(--bs-primary-bg-subtle);
+    scroll-margin-block: 5rem;
+}

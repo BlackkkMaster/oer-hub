@@ -17,6 +17,7 @@ from gitea.services import (
     is_lfs_pointer,
     material_git_path,
     process_push_event,
+    upload_material_to_gitea,
     uses_lfs,
     verify_webhook_signature,
 )
@@ -58,6 +59,13 @@ class GiteaTests(TestCase):
         self.assertEqual(
             material_git_path(material), "common/Лекции/lecture-lecture.pdf"
         )
+
+    def test_revision_cannot_put_a_pdf_on_a_plain_git_path(self):
+        item = Material(
+            discipline=self.discipline, file="lecture.pdf", file_path="sem1/lecture.tex"
+        )
+        with self.assertRaisesMessage(ValueError, "Формат файла"):
+            upload_material_to_gitea(item)
 
     def test_binary_uses_lfs_and_text_stays_diffable(self):
         self.assertTrue(uses_lfs("sem1/Лекции/lecture.pdf"))

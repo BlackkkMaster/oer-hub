@@ -223,9 +223,20 @@ def material_git_path(material):
     return "/".join(parts)
 
 
+def revision_path_matches(path, filename):
+    """The repository path and LFS policy must remain valid for every revision."""
+    if not path:
+        return True
+    return PurePosixPath(path).suffix.casefold() == PurePosixPath(
+        filename
+    ).suffix.casefold() and uses_lfs(path) == uses_lfs(filename)
+
+
 def upload_material_to_gitea(material, version=None):
     if not material.file:
         return None
+    if not revision_path_matches(material.file_path, material.file.name):
+        raise ValueError("Формат файла не соответствует пути в Git.")
     path = material.file_path or material_git_path(material)
     if material.file_path != path:
         material.file_path = path

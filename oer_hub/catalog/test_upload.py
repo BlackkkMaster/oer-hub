@@ -112,3 +112,47 @@ class UploadTests(TestCase):
         self.assertEqual(
             self.client.get(second.get_latest_download_url()).status_code, 200
         )
+
+    @patch("catalog.views.upload_material_to_gitea")
+    def test_revision_requires_the_git_extension_before_saving(self, upload):
+        self.material.file_path = "common/notes.txt"
+        self.material.save(update_fields=["file_path"])
+        self.material.versions.create(
+            version="v1.0.0", file_path=self.material.file_path
+        )
+        page = self.client.get(self.version)
+        self.assertContains(page, 'accept=".txt"')
+        self.assertContains(page, "Общие материалы")
+        self.assertContains(page, "Лекции")
+        self.assertContains(page, self.material.get_absolute_url() + "v/v1.0.0/")
+        response = self.client.post(
+            self.version,
+            {"version": "1.0.1", "file": SimpleUploadedFile("new.pdf", b"%PDF-1.4")},
+        )
+        self.assertContains(response, "тот же формат")
+        self.assertEqual(self.material.versions.count(), 1)
+        upload.assert_not_called()
+        response = self.client.post(
+            self.version,
+            {"version": "1.0.1", "file": SimpleUploadedFile("renamed.TXT", b"new")},
+        )
+        self.assertRedirects(response, self.material.get_absolute_url())
+        self.material.refresh_from_db()
+        self.assertEqual(self.material.current_version, "v1.0.1")
+        self.assertEqual(self.material.file_path, "common/notes.txt")
+        upload.assert_called_once()
+
+    @patch(
+        "catalog.views.upload_material_to_gitea",
+        side_effect=RuntimeError("internal detail"),
+    )
+    def test_git_warning_keeps_file_and_hides_internal_errors(self, upload):
+        with self.assertLogs("catalog.views", level="ERROR"):
+            result = self.client.post(
+                self.version,
+                {"version": "1.0.1", "file": SimpleUploadedFile("new.txt", b"new")},
+                follow=True,
+            )
+        self.assertContains(result, "Не удалось обновить Git")
+        self.assertNotContains(result, "internal detail")
+        self.assertEqual(self.material.latest_version.version, "v1.0.1")
